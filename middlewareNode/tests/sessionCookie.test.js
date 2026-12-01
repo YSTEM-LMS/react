@@ -73,9 +73,15 @@ describe("production nginx forwards X-Forwarded-Proto", () => {
     "utf8"
   );
 
-  test("the /middleware location sets X-Forwarded-Proto", () => {
-    const block = conf.match(/location ~ \/middleware \{([\s\S]*?)\}/);
-    expect(block).not.toBeNull();
-    expect(block[1]).toMatch(/proxy_set_header\s+X-Forwarded-Proto\s+\$scheme;/);
+  test("every proxied location sets X-Forwarded-Proto", () => {
+    // nginx only inherits proxy_set_header when a location sets none, so each
+    // proxy_pass location has to set it itself.
+    const blocks = [...conf.matchAll(/location [^{]*\{([^}]*)\}/g)]
+      .map((m) => m[1])
+      .filter((body) => /proxy_pass/.test(body));
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const body of blocks) {
+      expect(body).toMatch(/proxy_set_header\s+X-Forwarded-Proto\s+\$scheme;/);
+    }
   });
 });

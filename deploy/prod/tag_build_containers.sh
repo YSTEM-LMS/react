@@ -21,25 +21,10 @@ if [ -f "$ENV_FILE" ]; then
     set +a
 fi
 
-# Only the settings the frontend can't run without. The chess client URL and
-# Agora app ID are optional (environment.prod.js and CI both accept them
-# empty), so they default to empty instead of failing the build under set -u.
-required_vars=(
-  REACT_APP_MIDDLEWARE_URL
-  REACT_APP_STOCKFISH_SERVER_URL
-  REACT_APP_CHESS_SERVER_URL
-)
-
-REACT_APP_CHESS_CLIENT_URL="${REACT_APP_CHESS_CLIENT_URL:-}"
+# Service URLs are relative in the frontend build (single origin), so the only
+# build-time setting left is the Agora app ID. It is optional
+# (environment.prod.js accepts it empty), so default it for set -u.
 REACT_APP_AGORA_APP_ID="${REACT_APP_AGORA_APP_ID:-}"
-
-for var in "${required_vars[@]}"; do
-    if [ -z "${!var:-}" ]; then
-        echo "ERROR: Missing required production build variable: $var"
-        echo "Provide it via the shell environment or $ENV_FILE"
-        exit 1
-    fi
-done
 
 build_image() {
     service_dir="$1"
@@ -64,16 +49,13 @@ echo "Image: ystemandchess:${TAG}"
 echo "=========================================="
 
 docker build \
-  --build-arg REACT_APP_MIDDLEWARE_URL="${REACT_APP_MIDDLEWARE_URL}" \
-  --build-arg REACT_APP_STOCKFISH_SERVER_URL="${REACT_APP_STOCKFISH_SERVER_URL}" \
-  --build-arg REACT_APP_CHESS_SERVER_URL="${REACT_APP_CHESS_SERVER_URL}" \
-  --build-arg REACT_APP_CHESS_CLIENT_URL="${REACT_APP_CHESS_CLIENT_URL}" \
   --build-arg REACT_APP_AGORA_APP_ID="${REACT_APP_AGORA_APP_ID}" \
   -t "ystemandchess:${TAG}" \
   react-ystemandchess
 build_image "chessServer" "chessserver:${TAG}"
 build_image "middlewareNode" "middlewarenode:${TAG}"
 build_image "stockfishServer" "stockfishserver:${TAG}"
+build_image "chessclient" "chessclient:${TAG}"
 
 echo "=========================================="
 echo "All production images built!"

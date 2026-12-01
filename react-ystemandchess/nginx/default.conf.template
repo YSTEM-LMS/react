@@ -59,14 +59,18 @@ server {
         proxy_pass ${STOCKFISH_UPSTREAM}/;
     }
 
-    # The chess client is built with homepage /chessclient and served from /
-    # by its own nginx. PlayStudent opens /chessclient?..., without the slash.
+    # The playable board is chessclient/public/chessclient/index.html, which
+    # the chess-client container serves at /chessclient/index.html (its own /
+    # is only a placeholder page). So this prefix is forwarded unchanged, not
+    # stripped. PlayStudent opens /chessclient?gameId=..., without the slash;
+    # the redirect adds it (keeping the query) so the board's relative asset
+    # paths (css/, js/, index.js) resolve under /chessclient/.
     location = /chessclient {
         return 301 /chessclient/$is_args$args;
     }
 
     location /chessclient/ {
-        proxy_pass ${CHESS_CLIENT_UPSTREAM}/;
+        proxy_pass ${CHESS_CLIENT_UPSTREAM};
     }
 
     # The legacy board page (chessclient/public/chessclient/index.js) connects

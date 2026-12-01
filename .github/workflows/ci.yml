@@ -127,3 +127,21 @@ jobs:
             -e STOCKFISH_UPSTREAM=http://127.0.0.1:8081 \
             -e CHESS_CLIENT_UPSTREAM=http://127.0.0.1:8082 \
             ci-image:pr nginx -t
+
+      # The routing test runs the real chess-client image behind the frontend,
+      # so the Open Board flow is checked against the board HTML that ships.
+      # Reuses the chessclient leg's layer cache.
+      - name: Build chessclient image for the routing test
+        if: matrix.service == 'react-ystemandchess'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./chessclient
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: ci-chessclient:pr
+          cache-from: type=gha,scope=chessclient
+
+      - name: Test frontend nginx routing
+        if: matrix.service == 'react-ystemandchess'
+        run: bash .github/scripts/frontend-routing-test.sh ci-image:pr ci-chessclient:pr
