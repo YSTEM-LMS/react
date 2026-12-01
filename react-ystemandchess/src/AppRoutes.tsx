@@ -130,8 +130,10 @@ const AppRoutes = () => {
         <Route index element={<AnalyticsLayout />} />
       </Route>
 
-      {/* Component demos */}
-      <Route path="/demo/bottom-sheet" element={<BottomSheetDemo />} />
+      {/* Component demos - development only, never exposed in production */}
+      {process.env.NODE_ENV !== "production" && (
+        <Route path="/demo/bottom-sheet" element={<BottomSheetDemo />} />
+      )}
     </Routes>
   );
 };

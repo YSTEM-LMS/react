@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, PanInfo } from "framer-motion";
 import { cn } from "../../core/utils/cn";
 
 interface BottomSheetProps {
@@ -61,9 +61,10 @@ export function BottomSheet({
     }
   };
 
-  const handleDragEnd = (e: any) => {
+  // framer-motion calls onDragEnd(event, info); the drag distance is on `info`
+  const handleDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     // On mobile bottom sheet, dragging down more than 50px closes it
-    if (e.offset.y > 50) {
+    if (info.offset.y > 50) {
       onClose();
     }
   };
