@@ -21,13 +21,17 @@ if [ -f "$ENV_FILE" ]; then
     set +a
 fi
 
+# Only the settings the frontend can't run without. The chess client URL and
+# Agora app ID are optional (environment.prod.js and CI both accept them
+# empty), so they default to empty instead of failing the build under set -u.
 required_vars=(
   REACT_APP_MIDDLEWARE_URL
   REACT_APP_STOCKFISH_SERVER_URL
   REACT_APP_CHESS_SERVER_URL
-  REACT_APP_CHESS_CLIENT_URL
-  REACT_APP_AGORA_APP_ID
 )
+
+REACT_APP_CHESS_CLIENT_URL="${REACT_APP_CHESS_CLIENT_URL:-}"
+REACT_APP_AGORA_APP_ID="${REACT_APP_AGORA_APP_ID:-}"
 
 for var in "${required_vars[@]}"; do
     if [ -z "${!var:-}" ]; then

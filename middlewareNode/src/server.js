@@ -13,6 +13,7 @@ const session = require("express-session");
 const MongoStore = require("connect-mongo");
 const mongoose = require("mongoose");
 const connectDB = require("./config/db");
+const { sessionCookieOptions } = require("./config/sessionCookie");
 const passport = require("passport");
 require("./config/passport.js");
 const app = express();
@@ -124,10 +125,7 @@ app.use(
         : undefined),
     resave: false,
     saveUninitialized: false,
-    cookie: {
-      // Local stacks run over plain HTTP, where a Secure cookie is never sent.
-      secure: !validateEnvironment.isLocalEnvironment(),
-    },
+    cookie: sessionCookieOptions(),
     store: MongoStore.create({
       // Reuse mongoose's connection so sessions follow db.js, including its
       // in-memory fallback when dev has no reachable MongoDB.
