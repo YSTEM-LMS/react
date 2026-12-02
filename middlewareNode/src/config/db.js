@@ -232,9 +232,15 @@ const connectDB = async () => {
       useUnifiedTopology: true,
       // Deployed environments have no fallback (a failure here calls process.exit(1)),
       // so it gets a longer timeout to ride out a network blip or an Atlas
-      // cold-start during deploy. Dev/test fail fast to the in-memory
-      // fallback below.
-      serverSelectionTimeoutMS: IS_DEPLOYED ? 10000 : 1000,
+      // cold-start during deploy.
+      //
+      // Locally, a configured URI gets 5s. Startup loads its modules
+      // synchronously and blocks the event loop for about a second, so a 1s
+      // limit expired before the handshake could finish. Every
+      // deploy/dev compose boot then crashed, because the in-memory
+      // fallback is a devDependency and is not in the image. Without a URI
+      // the connect fails immediately, so the fallback is not slowed down.
+      serverSelectionTimeoutMS: IS_DEPLOYED ? 10000 : 5000,
       // Explicit, not left to the driver's own URI-path parsing: an empty
       // string here would make mongoose pick its own default ("test")
       // instead of the same database the getDb() helpers fall back to.

@@ -75,6 +75,8 @@ describe("db.js seeding — deployed-environment gate", () => {
     for (const name of SEED_ONLY_COLLECTIONS) {
       expect(requested).toContain(name);
     }
-    expect(mongoose.connect.mock.calls[0][1].serverSelectionTimeoutMS).toBe(1000);
+    // Long enough to outlast the ~1s of synchronous startup; 1000 crashed
+    // every deploy/dev compose boot.
+    expect(mongoose.connect.mock.calls[0][1].serverSelectionTimeoutMS).toBe(5000);
   });
 });
