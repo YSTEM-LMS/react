@@ -18,9 +18,9 @@ services:
       args:
         REACT_APP_AGORA_APP_ID: ""
     container_name: react-app
-    # The image's nginx proxies the services under path prefixes. Open
-    # http://localhost:3000 for sockets; the apache "/" route below does not
-    # proxy websockets.
+    # The image's nginx proxies the services under path prefixes. Apache
+    # forwards everything here, websockets included, so http://localhost and
+    # http://localhost:3000 both work.
     environment:
       MIDDLEWARE_UPSTREAM: http://middlewarenode:8000
       CHESS_SERVER_UPSTREAM: http://chessserver:3001
