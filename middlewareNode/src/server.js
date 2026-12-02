@@ -10,10 +10,19 @@ validateEnvironment();
 
 const express = require("express");
 const session = require("express-session");
+const MongoStore = require("connect-mongo");
+const mongoose = require("mongoose");
 const connectDB = require("./config/db");
+const { sessionCookieOptions } = require("./config/sessionCookie");
 const passport = require("passport");
 require("./config/passport.js");
 const app = express();
+// Trust exactly the proxies in front of this process, so Express sees
+// X-Forwarded-Proto (needed for the secure session cookie) without letting a
+// client choose its own req.ip. Set TRUST_PROXY_HOPS per environment to the
+// measured hop count: 1 for Container Apps ingress alone, more once traffic
+// arrives through the frontend nginx.
+app.set("trust proxy", parseInt(process.env.TRUST_PROXY_HOPS) || 1);
 const cors = require("cors");
 const config = require("config");
 const streakRoutes = require("./routes/streak");
@@ -97,7 +106,8 @@ app.use(
 // the connection came up. Skipped entirely under Jest — a setInterval
 // timer with no matching stop() would otherwise leak across test files as
 // an open handle.
-connectDB().then(() => {
+const dbReady = connectDB();
+dbReady.then(() => {
   if (process.env.NODE_ENV !== "test") {
     currencyConsumer.start();
   }
@@ -116,6 +126,14 @@ app.use(
         : undefined),
     resave: false,
     saveUninitialized: false,
+    cookie: sessionCookieOptions(),
+    store: MongoStore.create({
+      // Reuse mongoose's connection so sessions follow db.js, including its
+      // in-memory fallback when dev has no reachable MongoDB.
+      clientPromise: dbReady.then(() => mongoose.connection.getClient()),
+      collectionName: "sessions",
+      ttl: 14 * 24 * 60 * 60, // 14 days, in seconds
+    }),
   })
 );
 
