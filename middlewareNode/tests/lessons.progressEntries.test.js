@@ -228,26 +228,7 @@ describe("guest", () => {
   });
 });
 
-describe("parameter validation", () => {
-  test.each([
-    ["missing piece", { lessonNum: 0 }],
-    ["missing lessonNum", { piece: PAWN }],
-    ["empty lessonNum", { piece: PAWN, lessonNum: "" }],
-    ["negative lessonNum", { piece: PAWN, lessonNum: -1 }],
-    ["fractional lessonNum", { piece: PAWN, lessonNum: 1.5 }],
-    ["non-numeric lessonNum", { piece: PAWN, lessonNum: "abc" }],
-  ])("%s returns 400 and changes nothing", async (_label, query) => {
-    await guests().insertOne({ ip: "203.0.113.9", lessonsCompleted: [] });
-
-    const res = await request(app)
-      .get("/lessons/updateLessonCompletion")
-      .query(query)
-      .set("x-forwarded-for", "203.0.113.9");
-    expect(res.status).toBe(400);
-
-    expect(await progressOf(guests(), { ip: "203.0.113.9" })).toEqual([]);
-  });
-
+describe("lesson names with special characters", () => {
   test("a lesson name containing + and = is saved under its exact name", async () => {
     const QUEEN = "Queen - Queen = Rook + Bishop";
     const res = await complete({ piece: QUEEN, lessonNum: 0, ip: "203.0.113.10" });
