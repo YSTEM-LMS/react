@@ -286,11 +286,17 @@ router.get(
     })(req, res, next) // authenticate jwt
   },
   async (req, res) => {
-    // get parameters from query
-    const piece = decodeURIComponent(req.query.piece);
-    const lessonNum = Number(decodeURIComponent(req.query.lessonNum));
+    // get parameters from query. Checked before decoding: decodeURIComponent
+    // turns a missing parameter into the string "undefined", which would get
+    // past the 400 below. lessonNum must be a whole number >= 0, or
+    // lessonNumber could be set to a fraction or a negative value.
+    const piece = typeof req.query.piece === "string" ? decodeURIComponent(req.query.piece) : null;
+    const lessonNum =
+      typeof req.query.lessonNum === "string" && req.query.lessonNum.trim() !== ""
+        ? Number(req.query.lessonNum)
+        : NaN;
 
-    if (!piece || isNaN(lessonNum)) {
+    if (!piece || !Number.isInteger(lessonNum) || lessonNum < 0) {
       return res.status(400).json("Error: 400. Missing or invalid parameters.");
     }
     try {
