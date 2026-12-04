@@ -44,6 +44,99 @@ afterEach(() => {
   process.env.NODE_ENV = ORIGINAL_NODE_ENV;
 });
 
+// The full lesson catalog, written out independently of db.js so a lesson
+// accidentally dropped from the seed fails these tests. Must match the
+// scenario names the lesson menu sends
+// (react-ystemandchess/src/features/lessons/lessons-main/Scenarios.js).
+const EXPECTED_LESSONS = [
+  "Pawn - It moves forward only",
+  "Bishop - It moves diagonally",
+  "Knight - It moves in an L shape",
+  "Rook - It moves in straight lines",
+  "Queen - Queen = Rook + Bishop",
+  "King - The most important piece",
+  "Piece Checkmate 1 Basic checkmates",
+  "Checkmate Pattern 1 Recognize the patterns",
+  "Checkmate Pattern 2 Recognize the patterns",
+  "Checkmate Pattern 3 Recognize the patterns",
+  "Checkmate Pattern 4 Recognize the patterns",
+  "Piece checkmates 2 Challenging checkmates",
+  "Knight and Bishop Mate interactive lesson",
+  "The Pin Pin it to win it",
+  "The Skewer Yum - Skewers!",
+  "The Fork Use the fork, Luke",
+  "Discovered Attacks Including discovered checks",
+  "Double Check A very powerfull tactic",
+  "Overloaded Pieces They have too much work",
+  "Zwischenzug In-between moves",
+  "X-Ray Attacking through an enemy piece",
+  "Zugzwang Being forced to move",
+  "Interference Interpose a piece to great effect",
+  "Greek Gift Study the greek gift scrifice",
+  "Deflection Distracting a defender",
+  "Attraction Lure a piece to bad square",
+  "Underpromotion Promote - but not to a queen!",
+  "Desperado A piece is lost, but it can still help",
+  "Counter Check Respond to a check with a check",
+  "Undermining Remove the defending piece",
+  "Clearance Get out of the way!",
+  "Key Squares Reach the key square",
+  "Opposition take the opposition",
+  "7th-Rank Rook Pawn Versus a Queen",
+  "7th-Rank Rook Pawn And Passive Rook vs Rook",
+  "Basic Rook Endgames Lucena and Philidor",
+];
+
+// The seed db.js shipped before #272 corrected the names: a lowercase
+// "pawn" in place of the six basic-piece lessons, and no Checkmate Pattern,
+// Piece checkmates 2 or Knight and Bishop Mate lessons. Dev databases on a
+// persistent Mongo volume still hold exactly this.
+const LEGACY_SEED = [
+  "pawn",
+  "Piece Checkmate 1 Basic checkmates",
+  "The Pin Pin it to win it",
+  "The Skewer Yum - Skewers!",
+  "The Fork Use the fork, Luke",
+  "Discovered Attacks Including discovered checks",
+  "Double Check A very powerfull tactic",
+  "Overloaded Pieces They have too much work",
+  "Zwischenzug In-between moves",
+  "X-Ray Attacking through an enemy piece",
+  "Zugzwang Being forced to move",
+  "Interference Interpose a piece to great effect",
+  "Greek Gift Study the greek gift scrifice",
+  "Deflection Distracting a defender",
+  "Attraction Lure a piece to bad square",
+  "Underpromotion Promote - but not to a queen!",
+  "Desperado A piece is lost, but it can still help",
+  "Counter Check Respond to a check with a check",
+  "Undermining Remove the defending piece",
+  "Clearance Get out of the way!",
+  "Key Squares Reach the key square",
+  "Opposition take the opposition",
+  "7th-Rank Rook Pawn Versus a Queen",
+  "7th-Rank Rook Pawn And Passive Rook vs Rook",
+  "Basic Rook Endgames Lucena and Philidor",
+];
+
+// What the legacy database is missing, spelled out rather than derived.
+const ADDED_TO_LEGACY = [
+  "Pawn - It moves forward only",
+  "Bishop - It moves diagonally",
+  "Knight - It moves in an L shape",
+  "Rook - It moves in straight lines",
+  "Queen - Queen = Rook + Bishop",
+  "King - The most important piece",
+  "Checkmate Pattern 1 Recognize the patterns",
+  "Checkmate Pattern 2 Recognize the patterns",
+  "Checkmate Pattern 3 Recognize the patterns",
+  "Checkmate Pattern 4 Recognize the patterns",
+  "Piece checkmates 2 Challenging checkmates",
+  "Knight and Bishop Mate interactive lesson",
+];
+
+const sorted = (names) => [...names].sort();
+
 async function runSeeding() {
   const mongoose = require("mongoose");
   mongoose.__lessons.insertMany.mockClear();
@@ -57,34 +150,38 @@ function insertedPieces(lessons) {
 }
 
 describe("db.js seeding: newLessons", () => {
-  test("seeds every lesson into an empty collection", async () => {
+  test("seeds exactly the full catalog into an empty collection", async () => {
     mockExistingLessonPieces = [];
-    const lessons = await runSeeding();
-    const pieces = insertedPieces(lessons);
+    const pieces = insertedPieces(await runSeeding());
+    expect(pieces).toHaveLength(EXPECTED_LESSONS.length);
+    expect(sorted(pieces)).toEqual(sorted(EXPECTED_LESSONS));
+  });
+
+  test("upgrades the legacy seed: adds exactly the missing lessons", async () => {
+    mockExistingLessonPieces = [...LEGACY_SEED];
+    const pieces = insertedPieces(await runSeeding());
+    expect(sorted(pieces)).toEqual(sorted(ADDED_TO_LEGACY));
+    // The corrected name for the legacy "pawn" lesson is added; the old
+    // document is left alone rather than duplicated or renamed.
     expect(pieces).toContain("Pawn - It moves forward only");
-    expect(pieces).toContain("Basic Rook Endgames Lucena and Philidor");
-    expect(new Set(pieces).size).toBe(pieces.length);
+    expect(pieces).not.toContain("pawn");
+    // Legacy and added names together are the full catalog.
+    expect(sorted([...LEGACY_SEED.filter((p) => p !== "pawn"), ...pieces])).toEqual(
+      sorted(EXPECTED_LESSONS)
+    );
   });
 
-  test("adds corrected names to a collection seeded with old names", async () => {
-    // An older seed: a stale name plus a few current ones.
-    mockExistingLessonPieces = [
-      "Piece Checkmate 1",
-      "Pawn - It moves forward only",
-      "Bishop - It moves diagonally",
-    ];
-    const lessons = await runSeeding();
-    const pieces = insertedPieces(lessons);
-    expect(pieces).toContain("Piece Checkmate 1 Basic checkmates");
-    expect(pieces).not.toContain("Pawn - It moves forward only");
-    expect(pieces).not.toContain("Bishop - It moves diagonally");
-  });
-
-  test("inserts nothing when every lesson already exists", async () => {
-    mockExistingLessonPieces = [];
-    const first = insertedPieces(await runSeeding());
-    mockExistingLessonPieces = first;
+  test("inserts nothing when the full catalog already exists", async () => {
+    mockExistingLessonPieces = [...EXPECTED_LESSONS];
     const lessons = await runSeeding();
     expect(lessons.insertMany).not.toHaveBeenCalled();
+  });
+
+  test("default progress entries cover every lesson in the catalog", () => {
+    // A lesson in the catalog but not in defaultLessons has no progress
+    // entry for new users; /updateLessonCompletion has to create it.
+    const defaultLessons = require("../src/models/defaultLessons");
+    expect(sorted(defaultLessons.map((e) => e.piece))).toEqual(sorted(EXPECTED_LESSONS));
+    expect(defaultLessons.every((e) => e.lessonNumber === 0)).toBe(true);
   });
 });
