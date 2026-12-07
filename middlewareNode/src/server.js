@@ -14,15 +14,17 @@ const MongoStore = require("connect-mongo");
 const mongoose = require("mongoose");
 const connectDB = require("./config/db");
 const { sessionCookieOptions } = require("./config/sessionCookie");
+const { trustProxyHops, logForwardedHopsOnce } = require("./config/trustProxy");
 const passport = require("passport");
 require("./config/passport.js");
 const app = express();
 // Trust exactly the proxies in front of this process, so Express sees
-// X-Forwarded-Proto (needed for the secure session cookie) without letting a
-// client choose its own req.ip. Set TRUST_PROXY_HOPS per environment to the
-// measured hop count: 1 for Container Apps ingress alone, more once traffic
-// arrives through the frontend nginx.
-app.set("trust proxy", parseInt(process.env.TRUST_PROXY_HOPS) || 1);
+// X-Forwarded-Proto (needed for the secure session cookie) and the real
+// client IP (used by the rate limiters) without letting a client choose its
+// own req.ip. TRUST_PROXY_HOPS is set per environment (see config/trustProxy.js);
+// the log line below reports the hop count actually seen.
+app.set("trust proxy", trustProxyHops());
+app.use(logForwardedHopsOnce());
 const cors = require("cors");
 const config = require("config");
 const streakRoutes = require("./routes/streak");

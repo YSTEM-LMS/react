@@ -122,12 +122,25 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
+      # Requests reach Express through the Container Apps ingress and the
+      # frontend nginx, so the middleware must trust both for req.ip (the
+      # rate limiters' key) to be the client. The default of 2 can be changed
+      # with the MIDDLEWARE_TRUST_PROXY_HOPS repository variable, without a
+      # code change. The middleware logs the hop count it actually sees on
+      # its first proxied request ("[trust proxy] ..."): check that after a
+      # deploy. --set-env-vars adds or updates only this variable.
       - name: Deploy middleware
+        env:
+          TRUST_PROXY_HOPS: ${{ vars.MIDDLEWARE_TRUST_PROXY_HOPS || '2' }}
         run: |
+          case "$TRUST_PROXY_HOPS" in
+            ''|*[!0-9]*|0) echo "::error::MIDDLEWARE_TRUST_PROXY_HOPS must be a positive integer, got '$TRUST_PROXY_HOPS'"; exit 1 ;;
+          esac
           az containerapp update \
             --name ystem-middleware \
             --resource-group "$RESOURCE_GROUP" \
-            --image "${IMAGE_PREFIX}/middlewarenode:${DEPLOY_SHA}"
+            --image "${IMAGE_PREFIX}/middlewarenode:${DEPLOY_SHA}" \
+            --set-env-vars "TRUST_PROXY_HOPS=${TRUST_PROXY_HOPS}"
 
       - name: Deploy chess server
         run: |
