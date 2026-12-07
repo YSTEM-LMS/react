@@ -14,7 +14,7 @@ const MongoStore = require("connect-mongo");
 const mongoose = require("mongoose");
 const connectDB = require("./config/db");
 const { sessionCookieOptions } = require("./config/sessionCookie");
-const { trustProxyHops, logForwardedHopsOnce } = require("./config/trustProxy");
+const { trustProxyHops, reportForwardedHops } = require("./config/trustProxy");
 const passport = require("passport");
 require("./config/passport.js");
 const app = express();
@@ -22,9 +22,9 @@ const app = express();
 // X-Forwarded-Proto (needed for the secure session cookie) and the real
 // client IP (used by the rate limiters) without letting a client choose its
 // own req.ip. TRUST_PROXY_HOPS is set per environment (see config/trustProxy.js);
-// the log line below reports the hop count actually seen.
+// reportForwardedHops logs the hop counts actually seen in a sample of requests.
 app.set("trust proxy", trustProxyHops());
-app.use(logForwardedHopsOnce());
+app.use(reportForwardedHops());
 const cors = require("cors");
 const config = require("config");
 const streakRoutes = require("./routes/streak");

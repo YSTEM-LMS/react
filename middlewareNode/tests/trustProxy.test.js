@@ -1,13 +1,13 @@
 /**
  * TRUST_PROXY_HOPS decides which X-Forwarded-For entry Express reports as
  * req.ip, which is the key the rate limiters bucket on. These tests pin the
- * parsing, show what a wrong value does, and cover the one-time log that
- * reports the hop count actually seen after a deploy.
+ * parsing, show what a wrong value does, and cover the sampled log that
+ * reports the hop counts actually seen after a deploy.
  */
 
 const express = require("express");
 const request = require("supertest");
-const { trustProxyHops, logForwardedHopsOnce } = require("../src/config/trustProxy");
+const { trustProxyHops, reportForwardedHops } = require("../src/config/trustProxy");
 
 const original = process.env.TRUST_PROXY_HOPS;
 afterEach(() => {
@@ -62,44 +62,90 @@ describe("req.ip behind two proxies (Container Apps ingress, then frontend nginx
   });
 });
 
-describe("logForwardedHopsOnce", () => {
+describe("reportForwardedHops", () => {
+  const SAMPLE = 5;
+
   function setup() {
     const logger = { log: jest.fn(), warn: jest.fn() };
     const app = express();
-    app.use(logForwardedHopsOnce(logger));
+    app.use(reportForwardedHops({ sampleSize: SAMPLE, logger }));
     app.get("/", (req, res) => res.send("ok"));
     return { app, logger };
   }
 
-  test("skips requests without X-Forwarded-For (health probes)", async () => {
+  // Sends one request per X-Forwarded-For value, in order.
+  async function send(app, headers) {
+    for (const xff of headers) {
+      await request(app).get("/").set("X-Forwarded-For", xff);
+    }
+  }
+
+  const honest = "203.0.113.7, 10.0.0.4"; // ingress + nginx: 2 entries
+  const spoofed = "198.51.100.1, 198.51.100.2, 203.0.113.7, 10.0.0.4"; // client added 2
+
+  const allOutput = (logger) =>
+    [...logger.log.mock.calls, ...logger.warn.mock.calls].flat().join(" ");
+
+  test("logs nothing until the sample is complete", async () => {
     const { app, logger } = setup();
-    await request(app).get("/");
+    await send(app, Array(SAMPLE - 1).fill(honest));
     expect(logger.log).not.toHaveBeenCalled();
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  test("logs quietly when the count matches, and only once", async () => {
-    process.env.TRUST_PROXY_HOPS = "2";
+  test("skips requests without X-Forwarded-For (health probes)", async () => {
     const { app, logger } = setup();
-    await request(app).get("/").set("X-Forwarded-For", "203.0.113.7, 10.0.0.4");
-    await request(app).get("/").set("X-Forwarded-For", "203.0.113.8, 10.0.0.4");
-    expect(logger.log).toHaveBeenCalledTimes(1);
-    expect(logger.log.mock.calls[0][0]).toMatch(/TRUST_PROXY_HOPS=2.*carried 2 X-Forwarded-For entries/);
+    for (let i = 0; i < SAMPLE * 2; i++) await request(app).get("/");
+    expect(logger.log).not.toHaveBeenCalled();
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  test("warns with the value to set when the count differs", async () => {
+  test("reports once, quietly, when the configured value matches", async () => {
     process.env.TRUST_PROXY_HOPS = "2";
     const { app, logger } = setup();
-    await request(app).get("/").set("X-Forwarded-For", "203.0.113.7, 10.0.0.4, 10.0.0.9");
+    await send(app, Array(SAMPLE * 2).fill(honest));
+    expect(logger.log).toHaveBeenCalledTimes(1);
+    expect(logger.log.mock.calls[0][0]).toMatch(/smallest X-Forwarded-For entry count was 2/);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  test("a spoofed first request does not move the estimate (minimum, not first)", async () => {
+    process.env.TRUST_PROXY_HOPS = "2";
+    const { app, logger } = setup();
+    await send(app, [spoofed, ...Array(SAMPLE - 1).fill(honest)]);
+    expect(logger.log.mock.calls[0][0]).toMatch(/count was 2 \(entries: requests = 2: 4, 4: 1\)/);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  test("never suggests raising the value, even if every sampled request is spoofed", async () => {
+    process.env.TRUST_PROXY_HOPS = "2";
+    const { app, logger } = setup();
+    await send(app, Array(SAMPLE).fill(spoofed));
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(allOutput(logger)).not.toMatch(/(set|raise|lower)[^.]*TRUST_PROXY_HOPS\s*=\s*4|Lower it to 4/i);
+    expect(logger.log.mock.calls[0][0]).toMatch(/only after confirming the proxy chain/);
+  });
+
+  test("warns, with the safe value, when the configured value is above the minimum", async () => {
+    process.env.TRUST_PROXY_HOPS = "3";
+    const { app, logger } = setup();
+    await send(app, Array(SAMPLE).fill(honest));
     expect(logger.warn).toHaveBeenCalledTimes(1);
-    expect(logger.warn.mock.calls[0][0]).toMatch(/set TRUST_PROXY_HOPS=3/);
+    expect(logger.warn.mock.calls[0][0]).toMatch(/choose their own req\.ip.*Lower it to 2\./);
+  });
+
+  test("flags mixed routes when honest requests arrive with different counts", async () => {
+    process.env.TRUST_PROXY_HOPS = "2";
+    const { app, logger } = setup();
+    // Some hit the middleware's own public ingress directly (1 entry).
+    await send(app, ["203.0.113.9", ...Array(SAMPLE - 1).fill(honest)]);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn.mock.calls[0][0]).toMatch(/more than one route/);
   });
 
   test("never logs the addresses themselves", async () => {
     const { app, logger } = setup();
-    await request(app).get("/").set("X-Forwarded-For", "203.0.113.7, 10.0.0.4");
-    const output = [...logger.log.mock.calls, ...logger.warn.mock.calls].flat().join(" ");
-    expect(output).not.toMatch(/203\.0\.113\.7|10\.0\.0\.4/);
+    await send(app, [spoofed, ...Array(SAMPLE - 1).fill(honest)]);
+    expect(allOutput(logger)).not.toMatch(/203\.0\.113|198\.51\.100|10\.0\.0\.4/);
   });
 });

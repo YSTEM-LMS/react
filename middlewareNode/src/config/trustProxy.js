@@ -15,36 +15,48 @@ function trustProxyHops() {
   return Number.isInteger(hops) && hops > 0 ? hops : 1;
 }
 
+const DEFAULT_SAMPLE_SIZE = 50;
+
+function countEntries(header) {
+  return String(header)
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean).length;
+}
+
 /**
- * Express middleware that logs, once per process, how many X-Forwarded-For
- * entries the first proxied request carried, next to the configured hop
- * count. That count is the real number of proxies (unless that client added
- * its own header), so one log line after a deploy shows whether
- * TRUST_PROXY_HOPS is right. Only the count is logged, never addresses.
+ * Express middleware that samples the X-Forwarded-For entry count of the
+ * first `sampleSize` proxied requests, then logs once, next to the
+ * configured TRUST_PROXY_HOPS, the smallest count and how many requests
+ * arrived with each count. Only counts are logged, never addresses.
  * Requests without the header (health probes, direct calls) are skipped.
+ *
+ * Why the minimum: a client can add entries but never remove the ones the
+ * proxies append, so the real hop count is at most the smallest count seen.
+ * A configured value above that minimum is provably too high (spoofable), so
+ * that is the only case it warns about and suggests a value for. A larger
+ * count is never suggested, since any client can produce one.
+ *
+ * Counts that differ across honest requests mean requests reach the
+ * middleware by more than one route (for example its own public ingress as
+ * well as through the frontend nginx). No single TRUST_PROXY_HOPS is right
+ * for both, so the log says so instead of picking one.
  */
-function logForwardedHopsOnce(logger = console) {
-  let logged = false;
+function reportForwardedHops({ sampleSize = DEFAULT_SAMPLE_SIZE, logger = console } = {}) {
+  const counts = new Map();
+  let sampled = 0;
+  let reported = false;
+
   return (req, res, next) => {
-    if (!logged) {
+    if (!reported) {
       const header = req.headers["x-forwarded-for"];
       if (header) {
-        logged = true;
-        const seen = String(header)
-          .split(",")
-          .map((part) => part.trim())
-          .filter(Boolean).length;
-        const hops = trustProxyHops();
-        const message =
-          `[trust proxy] TRUST_PROXY_HOPS=${hops}; the first proxied request ` +
-          `carried ${seen} X-Forwarded-For entr${seen === 1 ? "y" : "ies"}.`;
-        if (seen === hops) {
-          logger.log(message);
-        } else {
-          logger.warn(
-            `${message} If that client did not send its own header, ` +
-              `set TRUST_PROXY_HOPS=${seen}.`
-          );
+        const seen = countEntries(header);
+        counts.set(seen, (counts.get(seen) || 0) + 1);
+        sampled += 1;
+        if (sampled >= sampleSize) {
+          reported = true;
+          report(counts, sampled, logger);
         }
       }
     }
@@ -52,4 +64,38 @@ function logForwardedHopsOnce(logger = console) {
   };
 }
 
-module.exports = { trustProxyHops, logForwardedHopsOnce };
+function report(counts, sampled, logger) {
+  const hops = trustProxyHops();
+  const sorted = [...counts.keys()].sort((a, b) => a - b);
+  const min = sorted[0];
+  const breakdown = sorted.map((n) => `${n}: ${counts.get(n)}`).join(", ");
+  const summary =
+    `[trust proxy] TRUST_PROXY_HOPS=${hops}. Across the first ${sampled} proxied ` +
+    `requests the smallest X-Forwarded-For entry count was ${min} ` +
+    `(entries: requests = ${breakdown}).`;
+  const mixedRoutes =
+    sorted.length > 1
+      ? " Counts differ, so requests may arrive by more than one route " +
+        "(e.g. the middleware's own public ingress as well as the frontend); " +
+        "no single value fits both, so make the backend reachable one way first."
+      : "";
+
+  if (hops > min) {
+    logger.warn(
+      `${summary} TRUST_PROXY_HOPS is higher than the smallest count, so ` +
+        `clients on that route can choose their own req.ip and bypass the ` +
+        `rate limiters. Lower it to ${min}.${mixedRoutes}`
+    );
+  } else if (hops < min) {
+    // Not a suggestion to raise it: any client can add entries.
+    logger.log(
+      `${summary} The configured value is below the smallest count. Raise it ` +
+        `only after confirming the proxy chain itself, since clients can add ` +
+        `entries.${mixedRoutes}`
+    );
+  } else {
+    logger.log(`${summary}${mixedRoutes}`);
+  }
+}
+
+module.exports = { trustProxyHops, reportForwardedHops };
