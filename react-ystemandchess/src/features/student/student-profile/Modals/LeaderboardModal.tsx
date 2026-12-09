@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCookies } from "react-cookie";
-import { ReactComponent as LeaderboardIcon } from "../../../../assets/images/student/leaderboard_sidebar_icon.svg";
+import LeaderboardIcon from "../../../../assets/images/student/leaderboard_sidebar_icon.svg?react";
 import { environment } from "../../../../environments";
 import { FilterChip } from "../../../../components/FilterChip";
 import { LeaderboardRow } from "../../../../components/LeaderboardRow";

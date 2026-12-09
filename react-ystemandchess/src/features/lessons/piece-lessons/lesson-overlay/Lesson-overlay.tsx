@@ -7,6 +7,7 @@ import ChessBoard, { ChessBoardRef } from '../../../../components/ChessBoard/Che
 import PromotionPopup from '../../lessons-main/PromotionPopup';
 import MoveTracker from '../move-tracker/MoveTracker';
 import { environment } from "../../../../environments";
+import { socketTarget } from "../../../../environments/socketTarget";
 
 import { Move } from "../../../../core/types/chess";
 import { EvaluationContext, Goal } from '../../../../core/types/goals';
@@ -19,11 +20,11 @@ import { useLessonManager } from './hooks/useLessonManager';
 import { useChessSocket } from './hooks/useChessSocket';
 import { useTimeTracking } from './hooks/useTimeTracking';
 
-import { ReactComponent as RedoIcon } from '../../../../assets/images/icons/icon_redo.svg';
-import { ReactComponent as BackIcon } from '../../../../assets/images/icons/icon_back.svg';
-import { ReactComponent as BackIconInactive } from '../../../../assets/images/icons/icon_back_inactive.svg';
-import { ReactComponent as NextIcon } from '../../../../assets/images/icons/icon_next.svg';
-import { ReactComponent as NextIconInactive } from '../../../../assets/images/icons/icon_next_inactive.svg';
+import RedoIcon from '../../../../assets/images/icons/icon_redo.svg?react';
+import BackIcon from '../../../../assets/images/icons/icon_back.svg?react';
+import BackIconInactive from '../../../../assets/images/icons/icon_back_inactive.svg?react';
+import NextIcon from '../../../../assets/images/icons/icon_next.svg?react';
+import NextIconInactive from '../../../../assets/images/icons/icon_next_inactive.svg?react';
 
 type LessonOverlayProps = {
   propPieceName?: any;
@@ -226,7 +227,9 @@ const LessonOverlay: React.FC<LessonOverlayProps> = ({
 
   // Initialize Stockfish socket for free-play mode
   useEffect(() => {
-    const stockfishSocket = io(environment.urls.stockfishServerURL, {
+    const { url, path } = socketTarget(environment.urls.stockfishServerURL);
+    const stockfishSocket = io(url, {
+      path,
       transports: ['websocket'],
       reconnection: true,
     });
