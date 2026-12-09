@@ -14,6 +14,7 @@ import BadgesModal from "./Modals/BadgesModal";
 import LeaderboardModal from "./Modals/LeaderboardModal";
 import Confetti from "../../../components/animations/Confetti/Confetti";
 import ChatWidget from '../../../components/ChatWidget/ChatWidget';
+import { StatCard } from "../../../components/StatCard";
 import { ReactComponent as StreakIcon } from "../../../assets/images/student/streak_button.svg";
 import { ReactComponent as ActivitiesIcon } from "../../../assets/images/student/activities_button.svg";
 import { ReactComponent as BadgesIcon } from "../../../assets/images/student/badges_button.svg";
@@ -89,6 +90,10 @@ const NewStudentProfile = ({ userPortraitSrc }: any) => {
   const [username, setUsername] = useState(" ");
   const [firstName, setFirstName] = useState(" ");
   const [lastName, setLastName] = useState(" ");
+  // True unless this is a parent viewing a child's profile via ?student=,
+  // in which case the logged-in session's token doesn't belong to the
+  // profile being viewed — see the <Puzzles> render below.
+  const [isOwnProfile, setIsOwnProfile] = useState(true);
   const [mentorUsername, setMentorUsername] = useState("");
 
   // Time spent on different activities (header display)
@@ -170,6 +175,7 @@ const NewStudentProfile = ({ userPortraitSrc }: any) => {
     const targetUsername = studentParam || uInfo.username;
 
     setUsername(targetUsername);
+    setIsOwnProfile(targetUsername === uInfo.username);
     if (studentParam) {
       setFirstName(params.get("name") || studentParam);
       setLastName("");
@@ -488,7 +494,12 @@ const NewStudentProfile = ({ userPortraitSrc }: any) => {
     case "puzzles":
       return (
         <div className="w-full h-full">
-          <Puzzles student={username} mentor={mentorUsername} role={"student"} styleType="profile" />
+          {/* A parent viewing a child's profile (?student=) is authenticated
+              as the parent, not the child — the new chessServer identity
+              check would reject that mismatch. Omit the student prop in
+              that case so it falls back to an unauthenticated guest room
+              instead of being rejected. */}
+          <Puzzles student={isOwnProfile ? username : undefined} mentor={mentorUsername} role={"student"} styleType="profile" guestMode={!isOwnProfile} />
         </div>
       );
     
@@ -626,23 +637,13 @@ const NewStudentProfile = ({ userPortraitSrc }: any) => {
           
           <div className="text-left">
             <h3 className="text-xl font-bold mb-4 text-dark">Time Spent:</h3>
-            <ul className="list-none p-0 space-y-2">
-              <li className="text-dark font-medium">
-                Website: <strong className="text-primary">{webTime} min</strong>
-              </li>
-              <li className="text-dark font-medium">
-                Playing: <strong className="text-primary">{playTime} min</strong>
-              </li>
-              <li className="text-dark font-medium">
-                Lessons: <strong className="text-primary">{lessonTime} min</strong>
-              </li>
-              <li className="text-dark font-medium">
-                Puzzle: <strong className="text-primary">{puzzleTime} min</strong>
-              </li>
-              <li className="text-dark font-medium">
-                Mentoring: <strong className="text-primary">{mentorTime} min</strong>
-              </li>
-            </ul>
+            <div className="flex flex-col gap-2">
+              <StatCard icon="🌐" value={`${webTime} min`} label="Website" layout="horizontal" />
+              <StatCard icon="♟️" value={`${playTime} min`} label="Playing" layout="horizontal" />
+              <StatCard icon="📚" value={`${lessonTime} min`} label="Lessons" layout="horizontal" />
+              <StatCard icon="🧩" value={`${puzzleTime} min`} label="Puzzle" layout="horizontal" />
+              <StatCard icon="🤝" value={`${mentorTime} min`} label="Mentoring" layout="horizontal" />
+            </div>
           </div>
         </div>
 
