@@ -6,13 +6,9 @@ import svgr from 'vite-plugin-svgr';
 // below. A variable missing from this list reaches the browser as a live
 // `process.env` reference and crashes the page on load (`process` is not
 // defined there). CI fails the build if `process.env` survives into build/.
-const APP_ENV_VARS = [
-  'REACT_APP_MIDDLEWARE_URL',
-  'REACT_APP_STOCKFISH_SERVER_URL',
-  'REACT_APP_CHESS_SERVER_URL',
-  'REACT_APP_CHESS_CLIENT_URL',
-  'REACT_APP_AGORA_APP_ID',
-] as const;
+// Service URLs are not here: in production they are relative paths that the
+// frontend nginx proxies (src/environments/environment.prod.js).
+const APP_ENV_VARS = ['REACT_APP_AGORA_APP_ID'] as const;
 
 // Replaces react-scripts (Create React App), which is unmaintained upstream and
 // pinned a vulnerable build toolchain it could not be upgraded away from.
@@ -31,8 +27,8 @@ export default defineConfig(({ mode }) => {
     ],
 
     build: {
-      // CRA emitted to build/. Keeping that name means Dockerfile's `serve -s build`
-      // and any deploy scripts continue to work untouched.
+      // CRA emitted to build/. Keeping that name means the Dockerfile's
+      // `COPY --from=build /app/build` into nginx works untouched.
       outDir: 'build',
       sourcemap: true,
     },

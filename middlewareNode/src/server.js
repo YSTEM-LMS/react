@@ -10,16 +10,28 @@ validateEnvironment();
 
 const express = require("express");
 const session = require("express-session");
+const MongoStore = require("connect-mongo");
+const mongoose = require("mongoose");
 const connectDB = require("./config/db");
+const { sessionCookieOptions } = require("./config/sessionCookie");
+const { trustProxyHops, reportForwardedHops } = require("./config/trustProxy");
 const passport = require("passport");
 require("./config/passport.js");
 const app = express();
+// Trust exactly the proxies in front of this process, so Express sees
+// X-Forwarded-Proto (needed for the secure session cookie) and the real
+// client IP (used by the rate limiters) without letting a client choose its
+// own req.ip. TRUST_PROXY_HOPS is set per environment (see config/trustProxy.js);
+// reportForwardedHops logs the hop counts actually seen in a sample of requests.
+app.set("trust proxy", trustProxyHops());
+app.use(reportForwardedHops());
 const cors = require("cors");
 const config = require("config");
 const streakRoutes = require("./routes/streak");
 const adminGuard   = require("./middleware/adminGuard");
 const requireAuth  = require("./middleware/requireAuth");
 const rateLimit    = require("express-rate-limit");
+const currencyEventLimiter = require("./middleware/currencyEventLimiter");
 const currencyConsumer = require("./services/currencyConsumer");
 
 const analyticsLimiter = rateLimit({
@@ -38,22 +50,17 @@ const leaderboardLimiter = rateLimit({
   message: { error: "Too many requests, please try again later" },
 });
 
-// Currency rollout, Week 3 hardening: rate limit on event-triggering
-// endpoints — currently just /gameResults, the one endpoint that can
-// produce a currency-earning ActionEvent today. Cooldowns/daily caps
-// (ledgerService.js) already cap how much a legitimate flood of requests
-// can earn, but a limiter stops the flood itself from reaching the DB at
-// all. Reused as-is once Jimmy's lesson/puzzle producer endpoints land —
-// same limiter, mounted on whatever routes end up calling into the
-// currency pipeline.
-const currencyEventLimiter = rateLimit({
+// Saved games: Play Computer saves after each move (debounced), so the limit
+// is per user rather than per IP, otherwise a classroom behind one school IP
+// would share a single budget. Runs after requireAuth so req.user is set.
+const savedGamesLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: parseInt(process.env.CURRENCY_EVENT_RATE_LIMIT_MAX) || 30,
+  max: parseInt(process.env.SAVED_GAMES_RATE_LIMIT_MAX) || 60,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: (req) => `user:${req.user._id}`,
   message: { error: "Too many requests, please try again later" },
 });
-
 // Enable schedulers
 require("./scheduler/activitiesScheduler.js");
 require("./scheduler/analyticsSummaryScheduler.js");
@@ -101,7 +108,8 @@ app.use(
 // the connection came up. Skipped entirely under Jest — a setInterval
 // timer with no matching stop() would otherwise leak across test files as
 // an open handle.
-connectDB().then(() => {
+const dbReady = connectDB();
+dbReady.then(() => {
   if (process.env.NODE_ENV !== "test") {
     currencyConsumer.start();
   }
@@ -120,6 +128,14 @@ app.use(
         : undefined),
     resave: false,
     saveUninitialized: false,
+    cookie: sessionCookieOptions(),
+    store: MongoStore.create({
+      // Reuse mongoose's connection so sessions follow db.js, including its
+      // in-memory fallback when dev has no reachable MongoDB.
+      clientPromise: dbReady.then(() => mongoose.connection.getClient()),
+      collectionName: "sessions",
+      ttl: 14 * 24 * 60 * 60, // 14 days, in seconds
+    }),
   })
 );
 
@@ -153,6 +169,7 @@ app.use("/gameResults", currencyEventLimiter, requireAuth, require("./routes/gam
 app.use("/internal/gameResults", require("./routes/internalGameResults"));
 app.use("/analytics", analyticsLimiter, adminGuard, require("./routes/analytics"));
 app.use("/leaderboard", leaderboardLimiter, requireAuth, require("./routes/leaderboard"));
+app.use("/savedGames", requireAuth, savedGamesLimiter, require("./routes/savedGames"));
 
 // Start server on specified port
 const PORT = process.env.PORT || 8000;
