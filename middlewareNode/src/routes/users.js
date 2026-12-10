@@ -22,6 +22,7 @@ const multer = require("multer");
 const { v4: uuidv4 } = require("uuid");
 const { check, validationResult } = require("express-validator");
 const users = require("../models/users");
+const { linkMentorToStudent } = require("../services/mentorships");
 const Activities = require("../models/activities");
 const { selectActivities } = require("../utils/activities");
 const {
@@ -442,41 +443,21 @@ router.put(
         .json({ message: "You can't be your own student." });
     }
 
-    const mentorUsername = req.user.username;
     try {
-      // Claim the student atomically: the filter only matches a student who is
-      // unassigned (empty or missing field) or already ours, so two mentors
-      // racing for the same student can't both win, and nobody can take over
-      // another mentor's student.
-      const student = await users.findOneAndUpdate(
-        {
-          username: studentUsername,
-          role: "student",
-          mentorshipUsername: { $in: ["", null, mentorUsername] },
-        },
-        { $set: { mentorshipUsername: mentorUsername } },
-        { new: true }
-      );
-      if (!student) {
+      // Atomic claim: only succeeds for a student with no mentor (or this one),
+      // and releases the mentor's previous student. Mentors can never take
+      // over another mentor's student here; coordinators do that through
+      // scripts/manageMentorships.js.
+      const linked = await linkMentorToStudent({
+        mentorUsername: req.user.username,
+        previousStudent: req.user.mentorshipUsername,
+        studentUsername,
+      });
+      if (!linked) {
         return res.status(409).json({
           message: "That student doesn't exist or already has a mentor.",
         });
       }
-
-      // A mentor has one student at a time: release the previous one so they
-      // don't keep pointing at this mentor.
-      const previousStudent = req.user.mentorshipUsername;
-      if (previousStudent && previousStudent !== studentUsername) {
-        await users.updateOne(
-          { username: previousStudent, mentorshipUsername: mentorUsername },
-          { $set: { mentorshipUsername: "" } }
-        );
-      }
-
-      await users.updateOne(
-        { username: mentorUsername },
-        { $set: { mentorshipUsername: studentUsername } }
-      );
 
       res.json({ message: "Mentorship updated successfully" });
     } catch (err) {
