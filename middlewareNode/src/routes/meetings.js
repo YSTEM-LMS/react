@@ -43,7 +43,7 @@ const NO_MEETING = "There are no current meetings with this user.";
 const OPPOSITE_ROLE = { student: "mentor", mentor: "student" };
 const NO_PARTNER_MESSAGE = {
   student: "You don't have an assigned mentor yet. Ask your program coordinator to connect you with one.",
-  mentor: "You don't have an assigned student yet. Choose a student on your profile first.",
+  mentor: "You don't have an assigned student yet. Ask your program coordinator to connect you with one.",
 };
 
 /**

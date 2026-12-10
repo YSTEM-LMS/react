@@ -254,15 +254,10 @@ ${session.actions && session.actions.length > 0 ? session.actions.map((act: any,
         method: 'GET',
         headers: { 'Authorization': `Bearer ${cookies.login}` }
       });
-      if (res.status === 404) {
-        console.warn("Mentorship not set. Automatically setting default student 'student'...");
-        await setStubStudent("student");
-        // Retry fetch once mentorship is established
-        setTimeout(() => {
-          fetchStudentData();
-        }, 500);
-        return;
-      }
+      // 404 = no assigned student yet. Leave hasStudent false so the
+      // "no student" panel shows; assignment happens at sign-up or via a
+      // coordinator, never automatically from this page.
+      if (!res.ok) return;
       const data = await res.json();
       if (data && data.username) {
         setStudentFirstName(data.firstName || "Test");
@@ -272,24 +267,6 @@ ${session.actions && session.actions.length > 0 ? session.actions.map((act: any,
       }
     } catch (err) {
       console.error("Error fetching student data:", err);
-    }
-  }
-
-  const setStubStudent = async (stubStudentUsername) => {
-    console.log("Setting stub student:", stubStudentUsername);
-    try {
-      const response = await fetch(`${environment.urls.middlewareURL}/user/updateMentorship?mentorship=${stubStudentUsername}`, {
-        method: 'PUT',
-        headers: { 
-          'Authorization': `Bearer ${cookies.login}`,
-          'Content-Type': 'application/json'
-        }
-      });
-      const data = await response.json();
-      console.log("Set student response:", data);
-      return data;
-    } catch (err) {
-      console.error("Error updating mentorship:", err);
     }
   }
 
@@ -649,8 +626,8 @@ ${session.actions && session.actions.length > 0 ? session.actions.map((act: any,
       </section>
       ) : (
       <section className="no-student-message">
-        <h1>No Student Selected</h1>
-        <p>Please select a student to view their progress.</p>
+        <h1>No Student Assigned Yet</h1>
+        <p>Ask your program coordinator to connect you with a student. Their progress will show up here once you're matched.</p>
       </section>
       )}
 
