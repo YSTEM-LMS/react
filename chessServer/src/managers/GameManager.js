@@ -90,29 +90,33 @@ class GameManager {
      * `game.isPvp` marks that the slot NAMES carry no meaning in this game.
      * See student-vs-student-design.md §5a.
      *
-     * The challenger takes white. Whichever client connects first creates the
-     * game; the second joins it by gameId. Reconnecting with the same username
-     * reclaims the original seat and color rather than creating a new game.
+     * `username`, `white` and `black` must come from the middleware's
+     * GET /challenge/game/:gameId response — never from the client socket
+     * message directly. The caller (EventHandlers' `newpvpgame` handler)
+     * verifies the joining socket against that response before calling this,
+     * so by the time this method runs, identity has already been checked.
+     * Whichever client connects first creates the game; the second joins it
+     * by gameId. Reconnecting with the same username reclaims the original
+     * seat and color rather than creating a new game.
      *
-     * Each seat also carries the joining client's `credentials` (bearer token).
-     * The result report at game end is sent to the middleware as one of the two
-     * players, and resign/disconnect endings are triggered by a socket event
-     * that carries no body — so the token has to be captured at join time.
+     * Seats no longer carry a player token: results are reported to the
+     * middleware with CHESS_SERVICE_KEY, not a player's bearer token, so
+     * there is nothing to capture here. See the PvP results plan (v2), T4.
      *
-     * @param {Object} param0 - Contains gameId, challenger, opponent, username, socketId, credentials
+     * @param {Object} param0 - Contains gameId, username, white, black, socketId
      * @returns {Object} Game object, assigned color, and new game status
      */
-    createOrJoinPvpGame({ gameId, challenger, opponent, username, socketId, credentials }) {
+    createOrJoinPvpGame({ gameId, username, white, black, socketId }) {
         if (!gameId) {
             throw new Error("A gameId is required to join a student-vs-student game!");
         }
-        if (!challenger || !opponent) {
-            throw new Error("Both challenger and opponent usernames are required!");
+        if (!white || !black) {
+            throw new Error("Both white and black usernames are required!");
         }
-        if (challenger === opponent) {
+        if (white === black) {
             throw new Error("A student cannot challenge themselves!");
         }
-        if (username !== challenger && username !== opponent) {
+        if (username !== white && username !== black) {
             throw new Error("You are not a player in this game!");
         }
 
@@ -125,30 +129,27 @@ class GameManager {
                 throw new Error("You are not a player in this game!");
             }
             seat.id = socketId;
-            if (credentials) seat.credentials = credentials;
             return { game, color: seat.color, newGame: false };
         }
 
         // First player in creates the game; both seats are known upfront from
-        // the accepted challenge, so the opponent's seat just waits for a socket.
+        // the accepted challenge, so the second player's seat just waits for a socket.
         const board = new Chess();
-        const challengerPlayer = {
-            username: challenger,
-            id: username === challenger ? socketId : null,
-            credentials: username === challenger ? credentials : null,
+        const whitePlayer = {
+            username: white,
+            id: username === white ? socketId : null,
             color: "white"
         };
-        const opponentPlayer = {
-            username: opponent,
-            id: username === opponent ? socketId : null,
-            credentials: username === opponent ? credentials : null,
+        const blackPlayer = {
+            username: black,
+            id: username === black ? socketId : null,
             color: "black"
         };
 
         const newGame = {
-            student: challengerPlayer,
-            mentor: opponentPlayer,
-            players: [challengerPlayer, opponentPlayer],
+            student: whitePlayer,
+            mentor: blackPlayer,
+            players: [whitePlayer, blackPlayer],
             gameId,
             isPvp: true,
             boardState: board,
@@ -159,9 +160,91 @@ class GameManager {
 
         return {
             game: newGame,
-            color: username === challenger ? "white" : "black",
+            color: username === white ? "white" : "black",
             newGame: true
         };
+    }
+
+    /**
+     * Verifies that the holder of `credentials` is the real, paired mentor of
+     * `claimedStudent`, via middlewareNode's GET /user/getMentorship (the same
+     * bearer-forwarding pattern EventHandlers.js already uses for /gameResults).
+     * Fails closed: missing config, a missing/invalid token, a non-200 response,
+     * a network error, or a mismatched pairing all throw and reject the join.
+     * @param {string} claimedStudent
+     * @param {string} credentials
+     */
+    async verifyMentorPairing(claimedStudent, credentials) {
+        if (!process.env.MIDDLEWARE_URL) {
+            console.error("[createOrJoinPuzzle] MIDDLEWARE_URL unset — rejecting mentor join");
+            throw new Error("Server misconfigured: cannot verify mentor pairing");
+        }
+        if (!credentials) {
+            throw new Error("A login token is required to join as a mentor");
+        }
+
+        let data;
+        try {
+            const response = await fetch(`${process.env.MIDDLEWARE_URL}/user/getMentorship`, {
+                headers: {
+                    // NOTE: /gameResults uses "Authentication" here, matching its own
+                    // requireAuth check — but GET /user/getMentorship is protected by
+                    // passport-jwt's fromAuthHeaderAsBearerToken(), which only reads
+                    // the standard "Authorization" header. Using "Authentication" here
+                    // would make this check silently reject every valid token.
+                    Authorization: `Bearer ${credentials}`,
+                },
+            });
+            if (response.status !== 200) {
+                throw new Error("Could not verify mentor pairing");
+            }
+            data = await response.json();
+        } catch (e) {
+            throw new Error("Could not verify mentor pairing");
+        }
+
+        if (!data || !data.username || data.username !== claimedStudent) {
+            throw new Error("You are not this student's mentor");
+        }
+    }
+
+    /**
+     * Verifies that the holder of `credentials` actually owns the `claimedStudent`
+     * username, via middlewareNode's GET /user/me. Same fail-closed shape as
+     * verifyMentorPairing: missing config, a missing/invalid token, a non-200
+     * response, a network error, or a mismatched username all throw and reject
+     * the join. Not applied to guest rooms (see isGuestRoom below) — those
+     * have no real login to check.
+     * @param {string} claimedStudent
+     * @param {string} credentials
+     */
+    async verifyStudentIdentity(claimedStudent, credentials) {
+        if (!process.env.MIDDLEWARE_URL) {
+            console.error("[createOrJoinPuzzle] MIDDLEWARE_URL unset — rejecting student join");
+            throw new Error("Server misconfigured: cannot verify student identity");
+        }
+        if (!credentials) {
+            throw new Error("A login token is required to join as a student");
+        }
+
+        let data;
+        try {
+            const response = await fetch(`${process.env.MIDDLEWARE_URL}/user/me`, {
+                headers: {
+                    Authorization: `Bearer ${credentials}`,
+                },
+            });
+            if (response.status !== 200) {
+                throw new Error("Could not verify student identity");
+            }
+            data = await response.json();
+        } catch (e) {
+            throw new Error("Could not verify student identity");
+        }
+
+        if (!data || !data.username || data.username !== claimedStudent) {
+            throw new Error("You are not this student");
+        }
     }
 
     /**
@@ -169,85 +252,89 @@ class GameManager {
      * @param {Object} param0 - Contains student, mentor, role, socketId
      * @returns {Object} Game object, assigned color, and new game status
      */
-    createOrJoinPuzzle({ student, mentor, role, socketId, credentials }, io) {
-        let game = this.ongoingGames.find(
-            (g) => g.student.username === student || g.mentor.username === mentor
-        );
-        const socket = io.sockets.sockets.get(socketId); // the socket id that initiated connection
-
+    async createOrJoinPuzzle({ student, mentor, role, socketId, credentials }, io) {
         // must be a student or mentor to connect to server
-        if (role != "student" && role != "mentor") {
+        if (role !== "student" && role !== "mentor") {
             throw new Error("Invalid role!");
         }
 
-        // Player already in a puzzle, so serve as a guest
-        if (game) {
-            console.log("already in a game")
-            if (role == "student") {
-                game.student.id = socketId; // record guest socket id
-                socket.emit("guest"); // notify client that they join as guest
-                const socket2 = io.sockets.sockets.get(game.mentor.id);
-                socket2.emit("guest"); 
-                socket.emit("boardstate", JSON.stringify({ 
-                    boardState: game.boardState.fen(), // pass existing game state to guest client
-                    color: game.student.color
-                }));
-                socket.emit("message", JSON.stringify({ message: game.puzzle }));
-                console.log("emtting hints!!", game.puzzle);
-                return { game, color: game.student.color, newGame: false };
-            }
-            else if (role == "mentor") {
-                game.mentor.id = socketId; // record guest socket id
-                socket.emit("guest"); // notify client that they join as guest
-                const socket2 = io.sockets.sockets.get(game.student.id);
-                socket2.emit("guest"); 
-                socket.emit("boardstate", JSON.stringify({ 
-                    boardState: game.boardState.fen(), // pass existing game state to guest client
-                    color: game.student.color 
-                }));
-                socket.emit("message", JSON.stringify({ message: game.puzzle }));
-                console.log("emtting hints!!", game.puzzle);
-                return { game, color: game.mentor.color, newGame: false };
-            }
-            else {
-                throw new Error("Invalid role!");
+        // Guest rooms (anonymous /puzzles visits and Puzzle Streak) are keyed
+        // with a "guest:" prefix — a namespace no real username can ever
+        // occupy (middlewareNode's registration routes reject it, case-
+        // insensitively — matched the same way here), so a guest join can
+        // never collide with or take over a real student's room, and a real
+        // student's join can never land in a guest room. Guests have no real
+        // login, so neither identity check below applies to them.
+        const isGuestRoom = /^guest:/i.test(student);
+
+        // The mentor seat gets a live view into another user's puzzle session,
+        // and the student seat is the only one allowed to move (see makeMove/
+        // undoMove) — both must be verified against the real account before
+        // anyone is seated or an existing seat is handed to a new socket.
+        if (role === "mentor") {
+            await this.verifyMentorPairing(student, credentials);
+        } else if (role === "student" && !isGuestRoom) {
+            await this.verifyStudentIdentity(student, credentials);
+        }
+
+        const socket = io.sockets.sockets.get(socketId);
+
+        // A puzzle room is keyed to the STUDENT (the solver). Both the student's
+        // client and the mentor's client send the same student username, so both
+        // resolve to the same room regardless of who connects first.
+        let game = this.ongoingGames.find((g) => g.student.username === student);
+
+        if (!game) {
+            // First contact for this student — create the room. The student seat
+            // is the host/solver; the mentor seat is a passive observer.
+            game = {
+                student: {
+                    username: student,
+                    id: role === "student" ? socketId : null,
+                    color: "white",
+                    credentials: credentials,
+                },
+                mentor: {
+                    username: mentor,
+                    id: role === "mentor" ? socketId : null,
+                    color: "white", // student & mentor are on the same side in a puzzle
+                },
+                boardState: new Chess(),
+                pastStates: [],
+                puzzle: "No hints available",
+                isPuzzle: true,
+            };
+            this.ongoingGames.push(game);
+        } else {
+            // Room exists — record/refresh this client's socket id on its seat.
+            if (role === "student") {
+                game.student.id = socketId;
+                if (credentials) game.student.credentials = credentials;
+            } else {
+                game.mentor.id = socketId;
             }
         }
 
-        // Game has not been created yet, so player will serve as host
-        socket.emit("host");
-        console.log("creating new game in game manager")
-
-        // Create a new game instance
-        const board = new Chess(); // default to a simple chess game
-        const studentColor = "white"; // default to white
-        const mentorColor = "white"; // in a puzzle, student and mentor are on the same side
-
-        const newGame = {
-            student: {
-                username: student,
-                id: role === "student" ? socketId : null,
-                color: studentColor,
-                credentials: credentials,
-            },
-            mentor: {
-                username: mentor,
-                id: role === "mentor" ? socketId : null,
-                color: mentorColor
-            },
-            boardState: board,
-            pastStates: [],
-            puzzle: "No hints available",
-        };
-        console.log("created puzzle:", newGame.puzzle);
-
-        // record the new game created
-        this.ongoingGames.push(newGame);
+        // Role — not connection order — decides who drives the puzzle:
+        //   student => host (solves), mentor => guest (watches only).
+        // This makes the Socratic flow deterministic: the student always solves
+        // and the mentor always observes, even if the mentor connects first.
+        if (role === "student") {
+            socket.emit("host");
+        } else {
+            socket.emit("guest");
+            // Show the observing mentor the current board + hints immediately.
+            socket.emit("boardstate", JSON.stringify({
+                boardState: game.boardState.fen(),
+                color: game.student.color,
+            }));
+            socket.emit("message", JSON.stringify({ message: game.puzzle }));
+        }
 
         return {
-            game: newGame,
-            color: role === "student" ? studentColor : mentorColor,
-            newGame: true
+            game,
+            color: role === "student" ? game.student.color : game.mentor.color,
+            newGame: role === "student",
         };
     }
 
@@ -264,6 +351,10 @@ class GameManager {
 
         if (!game) {
             throw new Error("Game not found for this socket!");
+        }
+
+        if (game.isPuzzle && socketId !== game.student.id) {
+            throw new Error("Only the student may move in a puzzle!");
         }
 
         const board = game.boardState;
@@ -350,6 +441,10 @@ class GameManager {
 
         if (!game) {
             throw new Error("Cannot undo: no active game found for this socket.");
+        }
+
+        if (game.isPuzzle && socketId !== game.student.id) {
+            throw new Error("Only the student may undo in a puzzle!");
         }
 
         const board = game.boardState;
@@ -443,6 +538,15 @@ class GameManager {
             throw new Error("Game not found for this socket!");
         }
 
+        // Not reached by any current client code path in a puzzle room (only
+        // setBoardColor is), but the "setstate" socket event is generic and
+        // reachable from any seated socket — guard it the same way as
+        // makeMove/undoMove/setBoardColor so a puzzle room can't be
+        // overwritten through this path either.
+        if (game.isPuzzle && socketId !== game.student.id) {
+            throw new Error("Only the student may set the board in a puzzle!");
+        }
+
         game.boardState.load(fen);
 
         return {
@@ -464,6 +568,15 @@ class GameManager {
 
         if (!game) { // if game does not exist
             throw new Error("Game not found for this socket!");
+        }
+
+        // Same seat enforcement as makeMove/undoMove: the mentor is a passive
+        // observer in a puzzle room. Without this, the mentor's own client
+        // reacting to a broadcast "next puzzle" message (see Puzzles.tsx)
+        // could load a different puzzle and overwrite the one the student
+        // is solving for everyone in the room.
+        if (game.isPuzzle && socketId !== game.student.id) {
+            throw new Error("Only the student may load a new puzzle!");
         }
 
         // modify board state by fen parameter

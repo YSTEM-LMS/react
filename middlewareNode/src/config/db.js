@@ -1,8 +1,10 @@
 const mongoose = require("mongoose");
 const config = require("config");
 const { isLocalEnvironment } = require("./validateEnvironment");
+const fallbackDbName = require("./fallbackDbName");
 
 let db = config.get("mongoURI");
+const dbName = fallbackDbName(db);
 
 /**
  * Seed non-credential mock data into the database: activity types, mock
@@ -71,9 +73,23 @@ const seedTestUsers = async () => {
     const lessonsCount = await lessonsCollection.countDocuments({});
     if (lessonsCount === 0) {
       console.log("Seeding mock newLessons...");
+      // Must match the scenario names the lesson menu sends
+      // (react-ystemandchess/src/features/lessons/lessons-main/Scenarios.js);
+      // lessons are looked up by exact name.
       const pieces = [
-        "pawn",
+        "Pawn - It moves forward only",
+        "Bishop - It moves diagonally",
+        "Knight - It moves in an L shape",
+        "Rook - It moves in straight lines",
+        "Queen - Queen = Rook + Bishop",
+        "King - The most important piece",
         "Piece Checkmate 1 Basic checkmates",
+        "Checkmate Pattern 1 Recognize the patterns",
+        "Checkmate Pattern 2 Recognize the patterns",
+        "Checkmate Pattern 3 Recognize the patterns",
+        "Checkmate Pattern 4 Recognize the patterns",
+        "Piece checkmates 2 Challenging checkmates",
+        "Knight and Bishop Mate interactive lesson",
         "The Pin Pin it to win it",
         "The Skewer Yum - Skewers!",
         "The Fork Use the fork, Luke",
@@ -96,7 +112,7 @@ const seedTestUsers = async () => {
         "Opposition take the opposition",
         "7th-Rank Rook Pawn Versus a Queen",
         "7th-Rank Rook Pawn And Passive Rook vs Rook",
-        "Basic Rook Endgames Lucena and Philidor"
+        "Basic Rook Endgames Lucena and Philidor",
       ];
       const mockLessonsDocs = pieces.map(pieceName => ({
         piece: pieceName,
@@ -219,6 +235,10 @@ const connectDB = async () => {
       // cold-start during deploy. Dev/test fail fast to the in-memory
       // fallback below.
       serverSelectionTimeoutMS: IS_DEPLOYED ? 10000 : 1000,
+      // Explicit, not left to the driver's own URI-path parsing: an empty
+      // string here would make mongoose pick its own default ("test")
+      // instead of the same database the getDb() helpers fall back to.
+      dbName,
     });
     console.log("MongoDB Connected...");
     await ensureIndexes();
@@ -249,6 +269,9 @@ const connectDB = async () => {
       await mongoose.connect(localURI, {
         useNewUrlParser: true,
         useUnifiedTopology: true,
+        // mongoServer.getUri() has no path of its own; without this the
+        // fallback would silently land on "test" too.
+        dbName: "ystem_dev_fallback",
       });
       console.log("MongoDB Connected (In-Memory)...");
       await ensureIndexes();
