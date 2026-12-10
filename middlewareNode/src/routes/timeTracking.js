@@ -17,6 +17,7 @@ const router = express.Router();
 const jwt = require("jsonwebtoken");
 const timeTracking = require("../models/timeTracking");
 const { v4: uuidv4 } = require("uuid");
+const timeTrackingStats = require("../utils/timeTrackingStats");
 
 /**
  * POST /timeTracking/start
@@ -133,26 +134,7 @@ router.get("/statistics", passport.authenticate("jwt"), async (req, res) => {
     }
 
     const eventArray = await timeTracking.find(filters);
-    const eventTimes = {
-      username: username,
-      mentor: 0,
-      lesson: 0,
-      play: 0,
-      puzzle: 0,
-      website: 0,
-    };
-
-    for (i = 0; i < eventArray.length; i++) {
-      // filling array with event total times based on Type
-      eventTimes[eventArray[i].eventType] += eventArray[i].totalTime;
-    }
-
-    //convert to minutes
-    eventTimes.mentor = Math.round(eventTimes.mentor / 60);
-    eventTimes.lesson = Math.round(eventTimes.lesson / 60);
-    eventTimes.play = Math.round(eventTimes.play / 60);
-    eventTimes.puzzle = Math.round(eventTimes.puzzle / 60);
-    eventTimes.website = Math.round(eventTimes.website / 60);
+    const eventTimes = timeTrackingStats.summarizeEventTimes(username, eventArray);
 
     return res.status(200).json(eventTimes);
   } catch (error) {
@@ -213,33 +195,7 @@ router.get("/graph-data",passport.authenticate("jwt"),  async (req, res) => {
       // get the events dating from a few months back
       let eventArray = await timeTracking.find(filters);
 
-      // calculate time spent on event in each month
-      let monthlyTimeMap = {}; // e.g., {"2025-01" : 20, "2025-02" : 30...} in seconds
-      for (let i = 0; i < eventArray.length; i++) {
-        let event = eventArray[i];
-        let date = new Date(event.startTime);
-        // get the year-month of the event, e.g., "2025-01"
-        // to prevent duplicate month across different years
-        let yearMonth = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-
-        // if this month is not recorded
-        if (!monthlyTimeMap[yearMonth]) monthlyTimeMap[yearMonth] = 0;
-        // accumulate total time spent
-        monthlyTimeMap[yearMonth] += event.totalTime;
-      }
-
-      // generate full sorted month result
-      // e.g., {{monthText: "Jan", timeSpent: 20 (minutes)}, {monthText: "Feb"...}}
-      let fullResult = []; 
-      for (let i = months - 1; i >= 0; i--) {
-        // generate data for each past month
-        let d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        let yearMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        fullResult.push({
-          monthText: d.toLocaleString('en-US', { month: 'short' }), // short text form of month: Jan, Feb, etc.
-          timeSpent: Math.round((monthlyTimeMap[yearMonth] || 0) / 60) // convert to minutes
-        });
-      }
+      const fullResult = timeTrackingStats.buildMonthlyTimeSeries(eventArray, months, now);
 
       fullMap[eventType] = fullResult; // add this event's data tot he response
     }
