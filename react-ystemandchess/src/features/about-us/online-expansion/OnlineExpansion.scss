@@ -19,22 +19,18 @@ $body-bg: #dff2c8;
   line-height: $line-height-base;
 }
 
-body {
-  margin: 0;
-  font-family: $font-family-base;
-  @include font-size($font-size-base);
-  font-weight: $font-weight-base;
-  color: $body-color;
-  text-align: center; // Center-align body content
-  background-color: $body-bg;
-}
-
 .container-online {
   background-color: $brand-color-primary;
   padding: 20px 0;
 }
 
 #main-content-online {
+  margin: 0;
+  font-family: $font-family-base;
+  @include font-size($font-size-base);
+  font-weight: $font-weight-base;
+  color: $body-color;
+  text-align: center; // Center-align content
   background-color: $brand-color-primary;
   padding: 0;
   min-height: 100vh;
@@ -49,8 +45,7 @@ body {
   margin-bottom: 10px;
 }
 
-.picture-online,
-.picture {
+.picture-online {
   width: 90%;
   max-width: 800px;
   height: auto;
@@ -60,16 +55,14 @@ body {
   object-fit: cover;
 }
 
-.text-caption-online,
-.text-caption {
+.text-caption-online {
   color: $caption-color;
   font-size: 0.85rem;
   text-align: center;
   margin-top: 5px;
 }
 
-.text-normal-online,
-.text-normal {
+.text-normal-online {
   max-width: 800px; // Limit the width of the paragraph
   margin: 0 auto 15px; // Center align with auto margins
   padding: 0 20px; // Add padding to avoid edges

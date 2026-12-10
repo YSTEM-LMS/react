@@ -5,7 +5,7 @@ import Images from "../../../assets/images/imageImporter";
 const OnlineExpansion = () => {
   return (
     <main id="main-content-online" role="main">
-      <section className="container-online" role="region" aria-label="Main online expansion section" tabIndex={0}>
+      <section className="container-online" role="region" aria-label="Main online expansion section">
         <div className="text-title-md-online txt-p">
           <h1 style={{ fontWeight: "bold" }}>The Importance of Online Expansion of Y Stem and Chess Inc.</h1>
         </div>
@@ -39,7 +39,7 @@ const OnlineExpansion = () => {
         </div>
       </section>
 
-      <section className="rectdiv2Online" role="region" aria-label="Quote section" tabIndex={0}>
+      <section className="rectdiv2Online" role="region" aria-label="Quote section">
         <div className="rectdiv2-wrapper">
           <p className="recttextonline">
             "Our goal is to have all our students feel that they belong because they do"
@@ -47,7 +47,7 @@ const OnlineExpansion = () => {
         </div>
       </section>
 
-      <section className="container-online" role="region" aria-label="Online expansion details section" tabIndex={0}>
+      <section className="container-online" role="region" aria-label="Online expansion details section">
         <div className="text-normal-online txt-p">
           <p>
             The development of our curriculum online will accelerate the expansion

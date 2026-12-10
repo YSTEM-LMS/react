@@ -36,7 +36,6 @@ import Student from "./features/student/student-page/Student";
 import Mentor from "./features/mentor/mentor-page/Mentor";
 import StudentInventory from "./features/student/student-inventory/StudentInventory";
 import NewMentorProfile from "./features/mentor/mentor-profile/NewMentorProfile";
-  
 import NewStudentProfile from "./features/student/student-profile/NewStudentProfile";
 import AdminProfile from "./features/admin/AdminProfile";
 import userPortraitImg from "./assets/images/user-portrait-placeholder.svg";
