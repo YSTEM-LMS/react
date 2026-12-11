@@ -9,11 +9,24 @@ jest.mock('react-router', () => ({
   useNavigate: jest.fn(),
 }));
 
+// Guest by default (no login cookie); a test sets mockCookies.login to act
+// as a signed-in user.
+let mockCookies: Record<string, string> = {};
+jest.mock('react-cookie', () => ({
+  useCookies: () => [mockCookies, jest.fn(), jest.fn()],
+}));
+
+afterEach(() => {
+  mockCookies = {};
+});
+
 // mock fetching from database
 beforeEach(() => {
   global.fetch = jest.fn((url) => {
     // fetching number of lessons completed for each scenario
-    if (url.includes('Piece Checkmate 1 Basic checkmates')) {
+    // The piece name is URL-encoded; match on the decoded query value.
+    const piece = new URL(url, 'http://localhost').searchParams.get('piece');
+    if (piece === 'Piece Checkmate 1 Basic checkmates') {
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve(1), // completed just one lesson
@@ -122,4 +135,30 @@ test("navigate to lessons", async () => {
   expect(navigate).toHaveBeenCalledWith('/lessons', {
     state: { piece: "Piece Checkmate 1 Basic checkmates", lessonNum: 0 },
   });
+});
+
+test("signed-in user: requests progress with the piece name URL-encoded", async () => {
+  mockCookies = { login: "test-token" };
+  render(
+    <MemoryRouter>
+      <LessonSelection />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(screen.getByTestId("scenario-selector"));
+  fireEvent.click(await screen.findByText("Piece Checkmate 1 Basic checkmates"));
+
+  // Encoded, so names with "+" or "=" (e.g. "Queen - Queen = Rook + Bishop")
+  // reach the server unchanged; an unencoded "+" is read as a space.
+  await waitFor(() =>
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("piece=Piece%20Checkmate%201%20Basic%20checkmates"),
+      expect.anything()
+    )
+  );
+
+  // One lesson completed, so the first two lessons are unlocked.
+  fireEvent.click(screen.getByTestId("lesson-selector"));
+  expect(await screen.findByText("Queen and rook mate")).toBeInTheDocument();
+  expect(await screen.findByText("Two rook mate")).toBeInTheDocument();
 });

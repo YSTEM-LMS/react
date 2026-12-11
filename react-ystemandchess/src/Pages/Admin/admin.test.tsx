@@ -32,7 +32,8 @@ jest.mock("react-cookie", () => {
   };
 });
 
-// Mock student with 30 completed lessons
+// Mock student: a progress entry for every lesson (36), most not started.
+// Completed lessons = sum of lessonNumber (3 + 2 = 5), not the entry count.
 const mockStudent = {
   _id: "123",
   firstName: "Test",
@@ -41,10 +42,10 @@ const mockStudent = {
   role: "student",
   email: "test@example.com",
   accountCreatedAt: "2023-01-01",
-  lessonsCompleted: Array.from({ length: 30 }, (_, i) => ({
+  lessonsCompleted: Array.from({ length: 36 }, (_, i) => ({
     _id: `lesson-${i}`,
     piece: `Lesson ${i}`,
-    lessonNumber: i,
+    lessonNumber: i === 0 ? 3 : i === 1 ? 2 : 0,
   })),
   timePlayed: 120,
 };
@@ -72,7 +73,7 @@ describe("Admin Component", () => {
     expect(button).toBeInTheDocument();
   });
 
-  it("calls student search API and shows student with 30 completed lessons", async () => {
+  it("calls student search API and shows the number of lessons actually completed", async () => {
     global.fetch = jest
       .fn()
       // verifyRole API
@@ -114,7 +115,7 @@ describe("Admin Component", () => {
     );
 
     expect(screen.getByText("(student1)")).toBeInTheDocument();
-    expect(screen.getByText("Lessons Completed: 30")).toBeInTheDocument();
+    expect(screen.getByText("Lessons Completed: 5")).toBeInTheDocument();
     expect(screen.getByText("Time Played: 120 mins")).toBeInTheDocument();
   });
 
