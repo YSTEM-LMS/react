@@ -57,13 +57,28 @@ describe("LeaderboardModal", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/student-inventory");
   });
 
-  it("closes when the overlay is clicked", async () => {
-    global.fetch = mockFetch() as any;
-    const onClose = jest.fn();
-    render(<LeaderboardModal onClose={onClose} />);
+  describe.each([
+    ["desktop", 1024, "modal-overlay"],
+    ["mobile", 400, "bottom-sheet-overlay"],
+  ])("closes when the overlay is clicked (%s layout)", (_layout, width, overlayTestId) => {
+    const originalWidth = window.innerWidth;
 
-    fireEvent.click(screen.getByTestId("leaderboard-overlay"));
-    expect(onClose).toHaveBeenCalled();
+    beforeEach(() => {
+      Object.defineProperty(window, "innerWidth", { writable: true, value: width });
+    });
+
+    afterEach(() => {
+      Object.defineProperty(window, "innerWidth", { writable: true, value: originalWidth });
+    });
+
+    it("calls onClose", async () => {
+      global.fetch = mockFetch() as any;
+      const onClose = jest.fn();
+      render(<LeaderboardModal onClose={onClose} />);
+
+      fireEvent.click(screen.getByTestId(overlayTestId));
+      expect(onClose).toHaveBeenCalled();
+    });
   });
 
   it("renders the leaderboard table shell", async () => {

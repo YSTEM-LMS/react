@@ -6,6 +6,7 @@ import { environment } from "../../../../environments";
 import { FilterChip } from "../../../../components/FilterChip";
 import { LeaderboardRow } from "../../../../components/LeaderboardRow";
 import { SortHeader } from "../../../../components/SortHeader";
+import { BottomSheet } from "../../../../components/BottomSheet";
 
 type Props = { onClose: () => void };
 
@@ -127,15 +128,6 @@ const LeaderboardModal: React.FC<Props> = ({ onClose }) => {
   };
 
   // Close modal logic
-  const handleOverlayClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget) onClose();
-  };
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   // --- INITIAL DATA FETCH (Schools / Countries / States lists) ---
   useEffect(() => {
@@ -235,14 +227,10 @@ const LeaderboardModal: React.FC<Props> = ({ onClose }) => {
   const me = usernameFromToken(cookies.login);
 
   return (
-    <div
-      data-testid="leaderboard-overlay"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-dark/25 py-20"
-      onClick={handleOverlayClick}
-    >
+    <BottomSheet onClose={onClose}>
       <div
         data-testid="leaderboard-modal"
-        className="relative max-h-full w-11/12 max-w-4xl animate-modal-in overflow-y-auto overflow-x-hidden rounded-2xl bg-soft bg-none px-2 pb-3 pt-5 shadow-2xl sm:px-4 sm:pt-6"
+        className="relative max-h-full w-11/12 max-w-4xl animate-modal-in overflow-y-auto overflow-x-hidden rounded-2xl bg-soft bg-none px-2 pb-3 pt-5 shadow-2xl sm:px-4 sm:pt-6 md:fixed md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:z-50 md:w-11/12 md:py-20"
       >
         <button
           className="absolute right-2 top-2 z-10 inline-flex h-10 w-10 items-center justify-center text-3xl font-extrabold leading-none text-red hover:opacity-75"
@@ -351,7 +339,7 @@ const LeaderboardModal: React.FC<Props> = ({ onClose }) => {
           </button>
         </div>
       </div>
-    </div>
+    </BottomSheet>
   );
 };
 
