@@ -22,6 +22,7 @@ const multer = require("multer");
 const { v4: uuidv4 } = require("uuid");
 const { check, validationResult } = require("express-validator");
 const users = require("../models/users");
+const { linkMentorToStudent } = require("../services/mentorships");
 const Activities = require("../models/activities");
 const { selectActivities } = require("../utils/activities");
 const {
@@ -401,10 +402,13 @@ router.get("/mentorless", passport.authenticate("jwt", { session: false }), asyn
   }
 });
 
-// @route PUT /user/updateMentorship/:mentorship
-// @desc if user is student, update its mentor username to the mentorship= query
-// @desc if user is mentor, update its student username to the mentorship= query
-// @access  Public with jwt Authentication
+// @route PUT /user/updateMentorship?mentorship=<studentUsername>
+// @desc A mentor claims a student: sets the link on both accounts.
+// @desc Only mentors may call this, and only for a student who has no mentor
+// @desc (or already has this mentor). Live sessions pair on this link, so it
+// @desc must not let anyone attach themselves to an arbitrary student.
+// @desc Switching students releases the mentor's previous student.
+// @access  Private with jwt Authentication, mentors only
 router.put(
   "/updateMentorship",
   async (req, res, next) => {
@@ -421,38 +425,44 @@ router.put(
     )(req, res, next); // authenticate jwt
   },
   async (req, res) => {
-    // get the student/mentor username
-    const mentorship = req.query.mentorship;
-    if (!mentorship) {
-      // mentorship query is required
+    const studentUsername =
+      typeof req.query.mentorship === "string" ? req.query.mentorship.trim() : "";
+    if (!studentUsername) {
       return res
         .status(400)
         .json({ message: "Missing mentorship username in query" });
     }
+    if (req.user.role !== "mentor") {
+      return res
+        .status(403)
+        .json({ message: "Only mentors can choose a student." });
+    }
+    if (studentUsername === req.user.username) {
+      return res
+        .status(400)
+        .json({ message: "You can't be your own student." });
+    }
 
     try {
-      // get db & collection
-      const db = await getDb();
-      const users = db.collection("users");
-      // update user's mentor relationship
-      const result = await users.updateOne(
-        { username: req.user.username },
-        { $set: { mentorshipUsername: mentorship } }
-      );
-      // update mentor relationshp both ways
-      const result2 = await users.updateOne(
-        { username: mentorship },
-        { $set: { mentorshipUsername: req.user.username } }
-      );
-
-      // if mentorship field is not modified
-      if (result.modifiedCount === 0) {
-        return res.status(404).json({ message: "User not found or already has that mentorshipUsername, username: " + req.user.username });
+      // Atomic claim: only succeeds for a student with no mentor (or this one),
+      // and releases the mentor's previous student. Mentors can never take
+      // over another mentor's student here; coordinators do that through
+      // scripts/manageMentorships.js.
+      const linked = await linkMentorToStudent({
+        mentorUsername: req.user.username,
+        previousStudent: req.user.mentorshipUsername,
+        studentUsername,
+      });
+      if (!linked) {
+        return res.status(409).json({
+          message: "That student doesn't exist or already has a mentor.",
+        });
       }
 
       res.json({ message: "Mentorship updated successfully" });
     } catch (err) {
-      res.status(500).json({ error: err.message }); // error
+      console.error("Error in updateMentorship:", err);
+      res.status(500).json({ message: "Internal server error" });
     }
   }
 );
