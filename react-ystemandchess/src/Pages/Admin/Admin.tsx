@@ -2,6 +2,21 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useCookies } from "react-cookie";
 import { environment } from "../../environments";
+
+/**
+ * Total lessons a student has finished. Every student has a progress entry
+ * for every lesson (lessonNumber 0 = not started), so the number of entries
+ * is not the number completed; each entry's lessonNumber is how many of
+ * that piece's lessons are done.
+ */
+const countCompletedLessons = (
+  lessonsCompleted?: { lessonNumber?: number }[]
+): number =>
+  (lessonsCompleted ?? []).reduce(
+    (total, entry) => total + (Number(entry?.lessonNumber) || 0),
+    0
+  );
+
 const Admin = () => {
   const navigate = useNavigate();
   // verify admin status
@@ -170,7 +185,7 @@ const Admin = () => {
                     Account Created: {student.accountCreatedAt}
                   </p>
                   <p className="text-sm text-gray-600">
-                    Lessons Completed: {student.lessonsCompleted.length}
+                    Lessons Completed: {countCompletedLessons(student.lessonsCompleted)}
                   </p>
                   <p className="text-sm text-gray-600">
                     Time Played: {student.timePlayed} mins
