@@ -8,6 +8,7 @@ const {
   verifyAndMaybeUpgrade,
   isLegacyFormat,
   isPasswordTooLong,
+  PASSWORD_REQUIRED_MESSAGE,
   PASSWORD_TOO_LONG_MESSAGE,
 } = require("../src/utils/password");
 const crypto = require("crypto");
@@ -128,6 +129,23 @@ describe("utils/password", () => {
   describe("verifyAndMaybeUpgrade — missing stored hash", () => {
     test.each([[undefined], [null], [""], [42]])("stored hash %p fails cleanly instead of throwing", async (stored) => {
       await expect(verifyAndMaybeUpgrade("anything", stored)).resolves.toEqual({ ok: false, upgradedHash: null });
+    });
+  });
+
+  describe("missing or non-text passwords", () => {
+    const badInputs = [[undefined], [null], [""], [12345], [true], [["a", "b"]], [{ a: 1 }]];
+
+    test.each(badInputs)("hashPassword rejects %p instead of hashing it", async (input) => {
+      await expect(hashPassword(input)).rejects.toThrow(PASSWORD_REQUIRED_MESSAGE);
+    });
+
+    test.each(badInputs)("verify fails cleanly for %p against a legacy hash", async (input) => {
+      await expect(verifyAndMaybeUpgrade(input, legacyHash("realpassword"))).resolves.toEqual({ ok: false, upgradedHash: null });
+    });
+
+    test.each(badInputs)("verify fails cleanly for %p against a bcrypt hash", async (input) => {
+      const stored = await hashPassword("realpassword");
+      await expect(verifyAndMaybeUpgrade(input, stored)).resolves.toEqual({ ok: false, upgradedHash: null });
     });
   });
 });

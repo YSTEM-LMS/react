@@ -123,6 +123,28 @@ describe("POST /auth/login", () => {
     expect(errorSpy).toHaveBeenCalledWith("Password hash upgrade failed:", "database unavailable");
   });
 
+  test("400, not 500 — password sent as a number, boolean, array or object", async () => {
+    const bcryptHash = await hashPassword("realpassword");
+    const accounts = [
+      { _id: "nt-b", username: "nontext-bcrypt", password: bcryptHash, role: "student" },
+      { _id: "nt-l", username: "nontext-legacy", password: legacyHash("realpassword"), role: "student" },
+    ];
+    // Each attempt uses its own IP so the rate limit (3) never interferes.
+    let ip = 0;
+    for (const account of accounts) {
+      Users.findOne.mockResolvedValue(account);
+      for (const password of [12345, true, ["realpassword", "x"], { a: 1 }]) {
+        ip += 1;
+        const res = await request(proxiedApp)
+          .post("/auth/login")
+          .set("X-Forwarded-For", `192.0.2.${ip}`)
+          .send({ username: account.username, password });
+        expect(res.status).toBe(400);
+      }
+    }
+    expect(Users.updateOne).not.toHaveBeenCalled();
+  });
+
   test("400, not 500 — account with no stored password", async () => {
     for (const password of [undefined, null, ""]) {
       Users.findOne.mockResolvedValue({ _id: "x", username: "no-password-account", password, role: "student" });

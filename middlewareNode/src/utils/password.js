@@ -47,6 +47,15 @@ async function spendBcryptTime(plaintext) {
   await bcrypt.compare(typeof plaintext === "string" ? plaintext : "", DUMMY_BCRYPT_HASH);
 }
 
+// A password must be non-empty text. Query strings and JSON bodies can also
+// deliver numbers, booleans, objects, or an array when a parameter is given
+// twice; bcrypt and crypto throw on those, which would surface as a 500.
+const PASSWORD_REQUIRED_MESSAGE = "A password is required";
+
+function isValidPasswordInput(plaintext) {
+  return typeof plaintext === "string" && plaintext !== "";
+}
+
 function isPasswordTooLong(plaintext) {
   return typeof plaintext === "string" && Buffer.byteLength(plaintext, "utf8") > MAX_PASSWORD_BYTES;
 }
@@ -72,6 +81,9 @@ function isLegacyFormat(storedHash) {
  * first so the user gets a 400 instead of a server error.
  */
 async function hashPassword(plaintext) {
+  if (!isValidPasswordInput(plaintext)) {
+    throw new Error(PASSWORD_REQUIRED_MESSAGE);
+  }
   if (isPasswordTooLong(plaintext)) {
     throw new Error(PASSWORD_TOO_LONG_MESSAGE);
   }
@@ -86,6 +98,13 @@ async function hashPassword(plaintext) {
  * password value — that's the migration actually happening.
  */
 async function verifyAndMaybeUpgrade(plaintext, storedHash) {
+  // A missing or non-text password can never be right. Fail like a wrong
+  // password (same timing) instead of letting bcrypt or crypto throw.
+  if (!isValidPasswordInput(plaintext)) {
+    await spendBcryptTime(plaintext);
+    return { ok: false, upgradedHash: null };
+  }
+
   // An account with no usable stored hash can never log in. bcrypt throws on
   // a missing hash, which would otherwise turn into a 500.
   if (typeof storedHash !== "string" || storedHash === "") {
@@ -125,7 +144,9 @@ module.exports = {
   hashPassword,
   verifyAndMaybeUpgrade,
   isLegacyFormat,
+  isValidPasswordInput,
   isPasswordTooLong,
   spendBcryptTime,
+  PASSWORD_REQUIRED_MESSAGE,
   PASSWORD_TOO_LONG_MESSAGE,
 };

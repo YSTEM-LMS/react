@@ -29,7 +29,13 @@ const {
 const { sendMail } = require("../utils/nodemailer");
 const { validator } = require("../utils/middleware");
 const { getAvatarUrl, getBlobServiceClient, AVATAR_CONTAINER } = require("../utils/avatars");
-const { hashPassword, isPasswordTooLong, PASSWORD_TOO_LONG_MESSAGE } = require("../utils/password");
+const {
+  hashPassword,
+  isValidPasswordInput,
+  isPasswordTooLong,
+  PASSWORD_REQUIRED_MESSAGE,
+  PASSWORD_TOO_LONG_MESSAGE,
+} = require("../utils/password");
 const { MongoClient } = require("mongodb");
 const config = require("config");
 const fallbackDbName = require("../config/fallbackDbName");
@@ -133,6 +139,9 @@ router.post(
         .json({ error: 'Usernames starting with "guest:" are reserved.' });
     }
 
+    if (!isValidPasswordInput(password)) {
+      return res.status(400).json({ error: PASSWORD_REQUIRED_MESSAGE });
+    }
     if (isPasswordTooLong(password)) {
       return res.status(400).json({ error: PASSWORD_TOO_LONG_MESSAGE });
     }
@@ -162,6 +171,9 @@ router.post(
               return res
                 .status(400)
                 .json({ error: 'Usernames starting with "guest:" are reserved.' });
+            }
+            if (!isValidPasswordInput(studentsArray[i].password)) {
+              return res.status(400).json({ error: PASSWORD_REQUIRED_MESSAGE });
             }
             if (isPasswordTooLong(studentsArray[i].password)) {
               return res.status(400).json({ error: PASSWORD_TOO_LONG_MESSAGE });
@@ -279,6 +291,9 @@ router.post(
         .json({ error: 'Usernames starting with "guest:" are reserved.' });
     }
 
+    if (!isValidPasswordInput(password)) {
+      return res.status(400).json({ error: PASSWORD_REQUIRED_MESSAGE });
+    }
     if (isPasswordTooLong(password)) {
       return res.status(400).json({ error: PASSWORD_TOO_LONG_MESSAGE });
     }
@@ -363,7 +378,7 @@ router.post("/resetPassword", validator, async (req, res) => {
     }
     const password = req?.query;
     // Plain-text errors, matching this route's other responses.
-    if (typeof password?.password !== "string" || password.password === "") {
+    if (!isValidPasswordInput(password?.password)) {
       return res.status(400).send("A new password is required");
     }
     if (isPasswordTooLong(password.password)) {
