@@ -20,7 +20,7 @@ const { check, body, validationResult } = require("express-validator");
 const users = require("../models/users");
 const jwt = require("jsonwebtoken");
 const config = require("config");
-const { verifyAndMaybeUpgrade } = require("../utils/password");
+const { verifyAndMaybeUpgrade, spendBcryptTime } = require("../utils/password");
 
 // Scoped by IP + attempted username, not IP alone — a school computer lab
 // or NAT'd network can put many legitimate logins behind one IP, and an
@@ -36,7 +36,9 @@ const loginLimiter = rateLimit({
   message: { error: "Too many login attempts, please try again later" },
   keyGenerator: (req, res) => {
     const username = req.body && req.body.username ? String(req.body.username).toLowerCase() : "";
-    return `${rateLimit.ipKeyGenerator(req, res)}:${username}`;
+    // ipKeyGenerator takes the IP string (and groups IPv6 addresses by subnet),
+    // not the request object.
+    return `${rateLimit.ipKeyGenerator(req.ip)}:${username}`;
   },
 });
 
@@ -85,6 +87,9 @@ router.post(
       //Find the user with the provided credentials
       let foundUser = await users.findOne({ username });
       if (!foundUser) {
+        // Take as long as a real password check, so response time doesn't
+        // reveal whether the username exists.
+        await spendBcryptTime(password);
         return res.status(400).json("The username or password is incorrect.");
       }
 
@@ -95,9 +100,14 @@ router.post(
 
       // Transparently migrate accounts still on the legacy SHA-384 hash to
       // bcrypt on successful login. See utils/password.js for why.
+      // Only replace the exact legacy hash that was just verified. If the
+      // password changed while bcrypt was hashing (for example a password
+      // reset), the filter won't match and the newer password is kept.
       if (upgradedHash) {
-        foundUser.password = upgradedHash;
-        await foundUser.save();
+        await users.updateOne(
+          { _id: foundUser._id, password: foundUser.password },
+          { $set: { password: upgradedHash } }
+        );
       }
 
       //Create a payload for the jwt to have accessible fields from the jwt

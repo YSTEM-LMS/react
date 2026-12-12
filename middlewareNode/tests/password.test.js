@@ -3,7 +3,13 @@
  * (src/utils/password.js). No mocking needed — pure functions.
  */
 
-const { hashPassword, verifyAndMaybeUpgrade, isLegacyFormat } = require("../src/utils/password");
+const {
+  hashPassword,
+  verifyAndMaybeUpgrade,
+  isLegacyFormat,
+  isPasswordTooLong,
+  PASSWORD_TOO_LONG_MESSAGE,
+} = require("../src/utils/password");
 const crypto = require("crypto");
 
 const legacyHash = (plaintext) => crypto.createHash("sha384").update(plaintext).digest("hex");
@@ -82,6 +88,46 @@ describe("utils/password", () => {
 
       expect(result.ok).toBe(false);
       expect(result.upgradedHash).toBeNull();
+    });
+  });
+
+  describe("72-byte bcrypt limit", () => {
+    const at72 = "a".repeat(72);
+    const over72 = "a".repeat(73);
+
+    test("isPasswordTooLong counts bytes, not characters", () => {
+      expect(isPasswordTooLong(at72)).toBe(false);
+      expect(isPasswordTooLong(over72)).toBe(true);
+      // "é" is 2 bytes in UTF-8, so 37 of them is 74 bytes.
+      expect(isPasswordTooLong("é".repeat(36))).toBe(false);
+      expect(isPasswordTooLong("é".repeat(37))).toBe(true);
+      expect(isPasswordTooLong(undefined)).toBe(false);
+    });
+
+    test("hashPassword accepts exactly 72 bytes and rejects more", async () => {
+      await expect(hashPassword(at72)).resolves.toMatch(/^\$2[aby]?\$/);
+      await expect(hashPassword(over72)).rejects.toThrow(PASSWORD_TOO_LONG_MESSAGE);
+    });
+
+    test("a longer password sharing the first 72 bytes does not match a bcrypt hash", async () => {
+      const stored = await hashPassword(at72);
+
+      expect((await verifyAndMaybeUpgrade(at72, stored)).ok).toBe(true);
+      expect((await verifyAndMaybeUpgrade(at72 + "EXTRA", stored)).ok).toBe(false);
+    });
+
+    test("a legacy password over 72 bytes still logs in but is not upgraded (would be truncated)", async () => {
+      const longPassword = "x".repeat(100);
+      const result = await verifyAndMaybeUpgrade(longPassword, legacyHash(longPassword));
+
+      expect(result.ok).toBe(true);
+      expect(result.upgradedHash).toBeNull();
+    });
+  });
+
+  describe("verifyAndMaybeUpgrade — missing stored hash", () => {
+    test.each([[undefined], [null], [""], [42]])("stored hash %p fails cleanly instead of throwing", async (stored) => {
+      await expect(verifyAndMaybeUpgrade("anything", stored)).resolves.toEqual({ ok: false, upgradedHash: null });
     });
   });
 });

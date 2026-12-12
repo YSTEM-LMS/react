@@ -29,7 +29,7 @@ const {
 const { sendMail } = require("../utils/nodemailer");
 const { validator } = require("../utils/middleware");
 const { getAvatarUrl, getBlobServiceClient, AVATAR_CONTAINER } = require("../utils/avatars");
-const { hashPassword } = require("../utils/password");
+const { hashPassword, isPasswordTooLong, PASSWORD_TOO_LONG_MESSAGE } = require("../utils/password");
 const { MongoClient } = require("mongodb");
 const config = require("config");
 const fallbackDbName = require("../config/fallbackDbName");
@@ -133,6 +133,10 @@ router.post(
         .json({ error: 'Usernames starting with "guest:" are reserved.' });
     }
 
+    if (isPasswordTooLong(password)) {
+      return res.status(400).json({ error: PASSWORD_TOO_LONG_MESSAGE });
+    }
+
     //Error catching when using mongoose functions like Users.findOne()
     try {
       const hashedPassword = await hashPassword(password);
@@ -158,6 +162,9 @@ router.post(
               return res
                 .status(400)
                 .json({ error: 'Usernames starting with "guest:" are reserved.' });
+            }
+            if (isPasswordTooLong(studentsArray[i].password)) {
+              return res.status(400).json({ error: PASSWORD_TOO_LONG_MESSAGE });
             }
             const studentUser = await users.findOne({
               username: studentsArray[i].username,
@@ -272,6 +279,10 @@ router.post(
         .json({ error: 'Usernames starting with "guest:" are reserved.' });
     }
 
+    if (isPasswordTooLong(password)) {
+      return res.status(400).json({ error: PASSWORD_TOO_LONG_MESSAGE });
+    }
+
     try {
       const hashedPassword = await hashPassword(password);
 
@@ -351,7 +362,13 @@ router.post("/resetPassword", validator, async (req, res) => {
       return res.status(400).send("Invalid data");
     }
     const password = req?.query;
-    const hashedPassword = password?.password ? await hashPassword(password.password) : undefined;
+    if (typeof password?.password !== "string" || password.password === "") {
+      return res.status(400).json({ error: "A new password is required" });
+    }
+    if (isPasswordTooLong(password?.password)) {
+      return res.status(400).json({ error: PASSWORD_TOO_LONG_MESSAGE });
+    }
+    const hashedPassword = await hashPassword(password.password);
     const updatedUser = await updatePassword({
       username,
       password: hashedPassword,
