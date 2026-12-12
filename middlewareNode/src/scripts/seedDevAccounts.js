@@ -35,6 +35,9 @@ const mongoose = require("mongoose");
 const config = require("config");
 const crypto = require("crypto");
 const Users = require("../models/users");
+// Same hashing every login/signup route uses (bcrypt), so seeded accounts
+// match real ones instead of starting out on the legacy SHA-384 format.
+const { hashPassword } = require("../utils/password");
 const { isLocalEnvironment } = require("../config/validateEnvironment");
 
 if (!isLocalEnvironment()) {
@@ -52,18 +55,9 @@ function generatePassword() {
   return crypto.randomBytes(16).toString("base64url");
 }
 
-/**
- * Matches the hashing scheme every login/signup route already uses
- * (routes/auth.js, routes/users.js). This script's job is to stay
- * consistent with that scheme, not to change it.
- */
-function hashPassword(plaintext) {
-  return crypto.createHash("sha384").update(plaintext).digest("hex");
-}
-
 async function upsertDemoAccount({ username, role, mentorshipUsername, firstName, lastName, email }) {
   const plaintextPassword = generatePassword();
-  const hashedPassword = hashPassword(plaintextPassword);
+  const hashedPassword = await hashPassword(plaintextPassword);
 
   await Users.findOneAndUpdate(
     { username },

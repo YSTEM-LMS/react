@@ -16,7 +16,6 @@
 const express = require("express");
 const passport = require("passport");
 const router = express.Router();
-const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const multer = require("multer");
 const { v4: uuidv4 } = require("uuid");
@@ -30,6 +29,13 @@ const {
 const { sendMail } = require("../utils/nodemailer");
 const { validator } = require("../utils/middleware");
 const { getAvatarUrl, getBlobServiceClient, AVATAR_CONTAINER } = require("../utils/avatars");
+const {
+  hashPassword,
+  isValidPasswordInput,
+  isPasswordTooLong,
+  PASSWORD_REQUIRED_MESSAGE,
+  PASSWORD_TOO_LONG_MESSAGE,
+} = require("../utils/password");
 const { MongoClient } = require("mongodb");
 const config = require("config");
 const fallbackDbName = require("../config/fallbackDbName");
@@ -133,10 +139,16 @@ router.post(
         .json({ error: 'Usernames starting with "guest:" are reserved.' });
     }
 
+    if (!isValidPasswordInput(password)) {
+      return res.status(400).json({ error: PASSWORD_REQUIRED_MESSAGE });
+    }
+    if (isPasswordTooLong(password)) {
+      return res.status(400).json({ error: PASSWORD_TOO_LONG_MESSAGE });
+    }
+
     //Error catching when using mongoose functions like Users.findOne()
     try {
-      const sha384 = crypto.createHash("sha384");
-      const hashedPassword = sha384.update(password).digest("hex");
+      const hashedPassword = await hashPassword(password);
       //Error checking to see if a user with the same username exists
       const user = await users.findOne({ username });
       if (user) {
@@ -160,6 +172,12 @@ router.post(
                 .status(400)
                 .json({ error: 'Usernames starting with "guest:" are reserved.' });
             }
+            if (!isValidPasswordInput(studentsArray[i].password)) {
+              return res.status(400).json({ error: PASSWORD_REQUIRED_MESSAGE });
+            }
+            if (isPasswordTooLong(studentsArray[i].password)) {
+              return res.status(400).json({ error: PASSWORD_TOO_LONG_MESSAGE });
+            }
             const studentUser = await users.findOne({
               username: studentsArray[i].username,
             });
@@ -173,10 +191,9 @@ router.post(
           //Insert the students into the database one at a time
           await Promise.all(
             studentsArray.map(async (student) => {
-              const sha384 = crypto.createHash("sha384");
               const newStudent = new users({
                 username: student.username,
-                password: sha384.update(student.password).digest("hex"),
+                password: await hashPassword(student.password),
                 firstName: student.first,
                 lastName: student.last,
                 email: student.email,
@@ -274,9 +291,15 @@ router.post(
         .json({ error: 'Usernames starting with "guest:" are reserved.' });
     }
 
+    if (!isValidPasswordInput(password)) {
+      return res.status(400).json({ error: PASSWORD_REQUIRED_MESSAGE });
+    }
+    if (isPasswordTooLong(password)) {
+      return res.status(400).json({ error: PASSWORD_TOO_LONG_MESSAGE });
+    }
+
     try {
-      const sha384 = crypto.createHash("sha384");
-      const hashedPassword = sha384.update(password).digest("hex");
+      const hashedPassword = await hashPassword(password);
 
       const user = await users.findOne({ username });
       if (user) {
@@ -354,8 +377,14 @@ router.post("/resetPassword", validator, async (req, res) => {
       return res.status(400).send("Invalid data");
     }
     const password = req?.query;
-    const sha384 = crypto.createHash("sha384");
-    const hashedPassword = sha384?.update(password?.password)?.digest("hex");
+    // Plain-text errors, matching this route's other responses.
+    if (!isValidPasswordInput(password?.password)) {
+      return res.status(400).send("A new password is required");
+    }
+    if (isPasswordTooLong(password.password)) {
+      return res.status(400).send(PASSWORD_TOO_LONG_MESSAGE);
+    }
+    const hashedPassword = await hashPassword(password.password);
     const updatedUser = await updatePassword({
       username,
       password: hashedPassword,
