@@ -28,9 +28,16 @@ const { verifyAndMaybeUpgrade, spendBcryptTime } = require("../utils/password");
 // down repeated guesses against one account. Only applied to /login, not
 // /validate, so routine session-check traffic can't burn through the
 // same budget as actual login attempts.
+// Failed logins allowed per username+IP per window. Only a positive whole
+// number is used; anything else (unset, 0, negative, not a number) falls back
+// to 20, so a mistyped setting can't block every login.
+const DEFAULT_LOGIN_RATE_LIMIT_MAX = 20;
+const configuredLoginMax = parseInt(process.env.LOGIN_RATE_LIMIT_MAX, 10);
+const LOGIN_RATE_LIMIT_MAX = configuredLoginMax > 0 ? configuredLoginMax : DEFAULT_LOGIN_RATE_LIMIT_MAX;
+
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: parseInt(process.env.LOGIN_RATE_LIMIT_MAX) || 20,
+  max: LOGIN_RATE_LIMIT_MAX,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many login attempts, please try again later" },
