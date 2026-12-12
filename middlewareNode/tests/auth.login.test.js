@@ -109,6 +109,20 @@ describe("POST /auth/login", () => {
     expect(foundUser.password).toBe(bcryptHash);
   });
 
+  test("200 — if saving the upgraded hash fails, the correct password still logs in", async () => {
+    const oldHash = legacyHash("correctpassword");
+    Users.findOne.mockResolvedValue({ _id: "user-upgrade-fail", username: "upgrade-fail", password: oldHash, role: "student" });
+    Users.updateOne.mockRejectedValue(new Error("database unavailable"));
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await request(app).post("/auth/login").send({ username: "upgrade-fail", password: "correctpassword" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.token).toBeDefined();
+    expect(Users.updateOne).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalledWith("Password hash upgrade failed:", "database unavailable");
+  });
+
   test("400, not 500 — account with no stored password", async () => {
     for (const password of [undefined, null, ""]) {
       Users.findOne.mockResolvedValue({ _id: "x", username: "no-password-account", password, role: "student" });
@@ -166,6 +180,22 @@ describe("POST /auth/login", () => {
     const res = await request(app).post("/auth/login").send({ username: "fresh-account", password: "guess" });
 
     expect(res.status).toBe(400); // not 429
+  });
+
+  test("successful logins don't count toward the rate limit; failed ones still do", async () => {
+    const bcryptHash = await hashPassword("rightpassword");
+    Users.findOne.mockResolvedValue({ _id: "frequent", username: "frequent-user", password: bcryptHash, role: "student" });
+    const attempt = (password) => request(app).post("/auth/login").send({ username: "frequent-user", password });
+
+    // LOGIN_RATE_LIMIT_MAX is 3, so five correct logins in a row would have
+    // been blocked if successes counted.
+    for (let i = 0; i < 5; i++) {
+      expect((await attempt("rightpassword")).status).toBe(200);
+    }
+    for (let i = 0; i < 3; i++) {
+      expect((await attempt("wrongpassword")).status).toBe(400);
+    }
+    expect((await attempt("wrongpassword")).status).toBe(429);
   });
 
   test("rate limit is scoped per IP — another IP can still try the same username", async () => {

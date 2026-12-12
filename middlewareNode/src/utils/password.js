@@ -55,6 +55,13 @@ function legacyHash(plaintext) {
   return crypto.createHash("sha384").update(plaintext).digest("hex");
 }
 
+// Constant-time comparison, so response time doesn't depend on how many
+// leading characters of the hash matched. isLegacyFormat() guarantees the
+// stored hash is 96 characters, the same length as legacyHash() output.
+function legacyHashMatches(plaintext, storedHash) {
+  return crypto.timingSafeEqual(Buffer.from(legacyHash(plaintext)), Buffer.from(storedHash));
+}
+
 function isLegacyFormat(storedHash) {
   return typeof storedHash === "string" && LEGACY_SHA384_HEX_PATTERN.test(storedHash);
 }
@@ -87,7 +94,7 @@ async function verifyAndMaybeUpgrade(plaintext, storedHash) {
   }
 
   if (isLegacyFormat(storedHash)) {
-    const ok = legacyHash(plaintext) === storedHash;
+    const ok = legacyHashMatches(plaintext, storedHash);
     if (!ok) {
       await spendBcryptTime(plaintext);
       return { ok: false, upgradedHash: null };

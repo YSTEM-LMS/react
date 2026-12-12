@@ -34,6 +34,10 @@ const loginLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many login attempts, please try again later" },
+  // Only failed attempts count. Without this, someone who logs in and out
+  // often (for example on a shared classroom computer) would be locked out
+  // even though every login was correct.
+  skipSuccessfulRequests: true,
   keyGenerator: (req, res) => {
     const username = req.body && req.body.username ? String(req.body.username).toLowerCase() : "";
     // ipKeyGenerator takes the IP string (and groups IPv6 addresses by subnet),
@@ -103,11 +107,18 @@ router.post(
       // Only replace the exact legacy hash that was just verified. If the
       // password changed while bcrypt was hashing (for example a password
       // reset), the filter won't match and the newer password is kept.
+      // The upgrade is best-effort: if the write fails, the password was
+      // still correct, so log it and let the user in. The account stays on
+      // the legacy hash and is upgraded on a later login.
       if (upgradedHash) {
-        await users.updateOne(
-          { _id: foundUser._id, password: foundUser.password },
-          { $set: { password: upgradedHash } }
-        );
+        try {
+          await users.updateOne(
+            { _id: foundUser._id, password: foundUser.password },
+            { $set: { password: upgradedHash } }
+          );
+        } catch (upgradeError) {
+          console.error("Password hash upgrade failed:", upgradeError.message);
+        }
       }
 
       //Create a payload for the jwt to have accessible fields from the jwt

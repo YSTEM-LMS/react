@@ -362,11 +362,12 @@ router.post("/resetPassword", validator, async (req, res) => {
       return res.status(400).send("Invalid data");
     }
     const password = req?.query;
+    // Plain-text errors, matching this route's other responses.
     if (typeof password?.password !== "string" || password.password === "") {
-      return res.status(400).json({ error: "A new password is required" });
+      return res.status(400).send("A new password is required");
     }
-    if (isPasswordTooLong(password?.password)) {
-      return res.status(400).json({ error: PASSWORD_TOO_LONG_MESSAGE });
+    if (isPasswordTooLong(password.password)) {
+      return res.status(400).send(PASSWORD_TOO_LONG_MESSAGE);
     }
     const hashedPassword = await hashPassword(password.password);
     const updatedUser = await updatePassword({
