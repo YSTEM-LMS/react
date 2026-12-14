@@ -122,6 +122,36 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
+      # Record currently deployed images for manual rollback.
+      # These values can be used to identify previous versions
+      # if a deployment or smoke test fails.
+      - name: Record images before deployment
+        run: |
+          for app in \
+            ystem-middleware \
+            ystem-chessserver \
+            ystem-stockfish \
+            ystem-chessclient \
+            ystem-frontend
+          do
+            echo "Current image for $app:"
+            if ! images=$(az containerapp show \
+              --name "$app" \
+              --resource-group "$RESOURCE_GROUP" \
+              --query "properties.template.containers[].image" \
+              --output tsv); then
+              echo "::error::Unable to record images for $app"
+              exit 1
+            fi
+
+            if [ -z "$images" ]; then
+              echo "::error::No images found for $app"
+              exit 1
+            fi
+
+            printf '%s\n' "$images"
+          done
+
       # Requests reach Express through the Container Apps ingress and the
       # frontend nginx, so the middleware must trust both for req.ip (the
       # rate limiters' key) to be the client. The default of 2 can be changed
