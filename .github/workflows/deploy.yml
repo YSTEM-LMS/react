@@ -53,68 +53,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push middleware
-        uses: docker/build-push-action@v6
-        with:
-          context: ./middlewareNode
-          platforms: linux/amd64
-          push: true
-          cache-from: type=gha,scope=middlewareNode
-          cache-to: type=gha,mode=max,scope=middlewareNode
-          tags: |
-            ${{ env.IMAGE_PREFIX }}/middlewarenode:${{ env.DEPLOY_SHA }}
-            ${{ env.IMAGE_PREFIX }}/middlewarenode:latest
-
-      - name: Build and push chess server
-        uses: docker/build-push-action@v6
-        with:
-          context: ./chessServer
-          platforms: linux/amd64
-          push: true
-          cache-from: type=gha,scope=chessServer
-          cache-to: type=gha,mode=max,scope=chessServer
-          tags: |
-            ${{ env.IMAGE_PREFIX }}/chessserver:${{ env.DEPLOY_SHA }}
-            ${{ env.IMAGE_PREFIX }}/chessserver:latest
-
-      - name: Build and push Stockfish
-        uses: docker/build-push-action@v6
-        with:
-          context: ./stockfishServer
-          platforms: linux/amd64
-          push: true
-          cache-from: type=gha,scope=stockfishServer
-          cache-to: type=gha,mode=max,scope=stockfishServer
-          tags: |
-            ${{ env.IMAGE_PREFIX }}/stockfishserver:${{ env.DEPLOY_SHA }}
-            ${{ env.IMAGE_PREFIX }}/stockfishserver:latest
-
-      - name: Build and push chess client
-        uses: docker/build-push-action@v6
-        with:
-          context: ./chessclient
-          platforms: linux/amd64
-          push: true
-          cache-from: type=gha,scope=chessclient
-          cache-to: type=gha,mode=max,scope=chessclient
-          tags: |
-            ${{ env.IMAGE_PREFIX }}/chessclient:${{ env.DEPLOY_SHA }}
-            ${{ env.IMAGE_PREFIX }}/chessclient:latest
-
-      - name: Build and push frontend
-        uses: docker/build-push-action@v6
-        with:
-          context: ./react-ystemandchess
-          platforms: linux/amd64
-          push: true
-          cache-from: type=gha,scope=react-ystemandchess
-          cache-to: type=gha,mode=max,scope=react-ystemandchess
-          build-args: |
-            REACT_APP_AGORA_APP_ID=${{ secrets.APP_ID }}
-          tags: |
-            ${{ env.IMAGE_PREFIX }}/ystemandchess:${{ env.DEPLOY_SHA }}
-            ${{ env.IMAGE_PREFIX }}/ystemandchess:latest
-
       - name: Azure login with OIDC
         uses: azure/login@v2
         with:
@@ -149,8 +87,82 @@ jobs:
               exit 1
             fi
 
-            printf '%s\n' "$images"
+            while IFS= read -r image; do
+              if [[ ! "$image" =~ ^[^[:space:]@]+@sha256:[a-f0-9]{64}$ ]]; then
+                echo "::error::Unsafe rollback image reference for $app: $image"
+                echo "::error::A digest-pinned image is required."
+                exit 1
+              fi
+              printf '%s\n' "$image"
+            done <<< "$images"
           done
+
+      - name: Build and push middleware
+        id: build_middleware
+        uses: docker/build-push-action@v6
+        with:
+          context: ./middlewareNode
+          platforms: linux/amd64
+          push: true
+          cache-from: type=gha,scope=middlewareNode
+          cache-to: type=gha,mode=max,scope=middlewareNode
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/middlewarenode:${{ env.DEPLOY_SHA }}
+            ${{ env.IMAGE_PREFIX }}/middlewarenode:latest
+
+      - name: Build and push chess server
+        id: build_chessserver
+        uses: docker/build-push-action@v6
+        with:
+          context: ./chessServer
+          platforms: linux/amd64
+          push: true
+          cache-from: type=gha,scope=chessServer
+          cache-to: type=gha,mode=max,scope=chessServer
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/chessserver:${{ env.DEPLOY_SHA }}
+            ${{ env.IMAGE_PREFIX }}/chessserver:latest
+
+      - name: Build and push Stockfish
+        id: build_stockfish
+        uses: docker/build-push-action@v6
+        with:
+          context: ./stockfishServer
+          platforms: linux/amd64
+          push: true
+          cache-from: type=gha,scope=stockfishServer
+          cache-to: type=gha,mode=max,scope=stockfishServer
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/stockfishserver:${{ env.DEPLOY_SHA }}
+            ${{ env.IMAGE_PREFIX }}/stockfishserver:latest
+
+      - name: Build and push chess client
+        id: build_chessclient
+        uses: docker/build-push-action@v6
+        with:
+          context: ./chessclient
+          platforms: linux/amd64
+          push: true
+          cache-from: type=gha,scope=chessclient
+          cache-to: type=gha,mode=max,scope=chessclient
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/chessclient:${{ env.DEPLOY_SHA }}
+            ${{ env.IMAGE_PREFIX }}/chessclient:latest
+
+      - name: Build and push frontend
+        id: build_frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./react-ystemandchess
+          platforms: linux/amd64
+          push: true
+          cache-from: type=gha,scope=react-ystemandchess
+          cache-to: type=gha,mode=max,scope=react-ystemandchess
+          build-args: |
+            REACT_APP_AGORA_APP_ID=${{ secrets.APP_ID }}
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/ystemandchess:${{ env.DEPLOY_SHA }}
+            ${{ env.IMAGE_PREFIX }}/ystemandchess:latest
 
       # Requests reach Express through the Container Apps ingress and the
       # frontend nginx, so the middleware must trust both for req.ip (the
@@ -171,7 +183,7 @@ jobs:
           az containerapp update \
             --name ystem-middleware \
             --resource-group "$RESOURCE_GROUP" \
-            --image "${IMAGE_PREFIX}/middlewarenode:${DEPLOY_SHA}" \
+            --image "${IMAGE_PREFIX}/middlewarenode@${{ steps.build_middleware.outputs.digest }}" \
             --set-env-vars "TRUST_PROXY_HOPS=${TRUST_PROXY_HOPS}"
 
       - name: Deploy chess server
@@ -179,28 +191,28 @@ jobs:
           az containerapp update \
             --name ystem-chessserver \
             --resource-group "$RESOURCE_GROUP" \
-            --image "${IMAGE_PREFIX}/chessserver:${DEPLOY_SHA}"
+            --image "${IMAGE_PREFIX}/chessserver@${{ steps.build_chessserver.outputs.digest }}"
 
       - name: Deploy Stockfish
         run: |
           az containerapp update \
             --name ystem-stockfish \
             --resource-group "$RESOURCE_GROUP" \
-            --image "${IMAGE_PREFIX}/stockfishserver:${DEPLOY_SHA}"
+            --image "${IMAGE_PREFIX}/stockfishserver@${{ steps.build_stockfish.outputs.digest }}"
 
       - name: Deploy chess client
         run: |
           az containerapp update \
             --name ystem-chessclient \
             --resource-group "$RESOURCE_GROUP" \
-            --image "${IMAGE_PREFIX}/chessclient:${DEPLOY_SHA}"
+            --image "${IMAGE_PREFIX}/chessclient@${{ steps.build_chessclient.outputs.digest }}"
 
       - name: Deploy frontend
         run: |
           az containerapp update \
             --name ystem-frontend \
             --resource-group "$RESOURCE_GROUP" \
-            --image "${IMAGE_PREFIX}/ystemandchess:${DEPLOY_SHA}"
+            --image "${IMAGE_PREFIX}/ystemandchess@${{ steps.build_frontend.outputs.digest }}"
 
       - name: Smoke test frontend
         run: |

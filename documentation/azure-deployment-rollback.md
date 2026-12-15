@@ -16,11 +16,21 @@ The deployment workflow updates five Azure Container Apps:
 ## Before Deployment
 
 1. Confirm the existing production services are healthy.
-2. Record the currently configured image for each service using the "Record images before deployment" step in the deployment workflow.
+2. Record the currently configured digest-pinned images using the "Record images before deployment" step, which runs before any image builds or pushes.
 3. Record the active revisions and traffic allocations for all five applications.
 4. Confirm that the previous working images remain available in GHCR.
 5. Record the middleware's existing TRUST_PROXY_HOPS configuration, including whether the variable is unset.
-6. Confirm that recovery images use immutable digests or known commit-specific tags rather than relying on the mutable latest tag.
+6. Confirm that every configured image uses a SHA-256 digest reference. Tag-only references, including latest and commit-specific tags, are rejected.
+
+## Immutable Image Requirements
+
+- The workflow requires digest-pinned image references for all five applications.
+- Image recording and validation occur before any new images are built or pushed.
+- The workflow stops if image retrieval fails, returns no images, or returns an image without a valid SHA-256 digest reference.
+- New deployments use the image digests returned by the Docker build-and-push steps.
+- Existing tag-only configurations must be migrated to verified digest-pinned images by an authorized deployment owner before deployment can proceed.
+- Do not assume that resolving a mutable tag identifies the currently running image.
+- Digest validation does not independently confirm registry availability or revision health.
 
 ## If Deployment Fails
 
@@ -50,6 +60,6 @@ Also verify the chess server, Stockfish, and chess client using their appropriat
 
 - Only authorized deployment owners should perform production rollbacks.
 - The correct rollback method depends on Azure Container Apps revision mode and traffic configuration.
-- The image-recording workflow step captures configured images, not necessarily all active revisions or traffic weights.
+- The image-recording workflow step captures configured digest-pinned images, not necessarily all active revisions or traffic weights.
 - Do not enable automatic deployments until the planned health gate and traffic-revert functionality are implemented.
 - This procedure requires review and validation by Amed or Everett before production use.
