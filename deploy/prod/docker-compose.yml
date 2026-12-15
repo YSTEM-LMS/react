@@ -19,10 +19,9 @@ services:
     ports:
       - 80:80
       - 443:443
+    # Terminates TLS and forwards everything to ystemandchess, which routes
+    # the backends itself (see nginx.conf).
     depends_on:
-      - chessserver
-      - middleware
-      - stockfishserver
       - ystemandchess
 
   chessserver:
@@ -75,6 +74,10 @@ services:
       - EMAIL_USER=${EMAIL_USER}
       - SENDER_EMAIL=${SENDER_EMAIL}
       - SESSION_SECRET=${SESSION_SECRET}
+      # Requests reach Express through two proxies: the TLS nginx above and
+      # the frontend's nginx. Trusting both gives the real client IP to the
+      # rate limiters; trusting more would let clients spoof it.
+      - TRUST_PROXY_HOPS=2
       - ANALYTICS_RATE_LIMIT_MAX=${ANALYTICS_RATE_LIMIT_MAX:-100}
       - LEADERBOARD_RATE_LIMIT_MAX=${LEADERBOARD_RATE_LIMIT_MAX:-60}
     networks:
@@ -82,14 +85,32 @@ services:
     expose:
       - '8000'
 
-  ystemandchess:
-    image: ystemandchess:${TAG:-latest}
-    container_name: ystemandchess
+  chessclient:
+    image: chessclient:${TAG:-latest}
+    container_name: chessclient
     networks:
       - ysc-net
     expose:
-      - "3000"
+      - "80"
+
+  # Single origin: non-root nginx on 8080 serving the app and proxying the
+  # backends. Its upstreams default to the Container Apps app names, so they
+  # are pointed at this file's service names here. nginx resolves these hosts
+  # when it loads its config, so every one must exist on ysc-net.
+  ystemandchess:
+    image: ystemandchess:${TAG:-latest}
+    container_name: ystemandchess
+    environment:
+      - MIDDLEWARE_UPSTREAM=http://middleware:8000
+      - CHESS_SERVER_UPSTREAM=http://chessserver:3001
+      - STOCKFISH_UPSTREAM=http://stockfishserver:8080
+      - CHESS_CLIENT_UPSTREAM=http://chessclient:80
+    networks:
+      - ysc-net
+    expose:
+      - "8080"
     depends_on:
       - middleware
       - stockfishserver
       - chessserver
+      - chessclient
