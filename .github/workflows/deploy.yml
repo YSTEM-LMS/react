@@ -53,7 +53,52 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Azure login with OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # Record currently deployed images for manual rollback.
+      # These values can be used to identify previous versions
+      # if a deployment or smoke test fails.
+      - name: Record images before deployment
+        run: |
+          for app in \
+            ystem-middleware \
+            ystem-chessserver \
+            ystem-stockfish \
+            ystem-chessclient \
+            ystem-frontend
+          do
+            echo "Current image for $app:"
+            if ! images=$(az containerapp show \
+              --name "$app" \
+              --resource-group "$RESOURCE_GROUP" \
+              --query "properties.template.containers[].image" \
+              --output tsv); then
+              echo "::error::Unable to record images for $app"
+              exit 1
+            fi
+
+            if [ -z "$images" ]; then
+              echo "::error::No images found for $app"
+              exit 1
+            fi
+
+            while IFS= read -r image; do
+              if [[ ! "$image" =~ ^[^[:space:]@]+@sha256:[a-f0-9]{64}$ ]]; then
+                echo "::error::Unsafe rollback image reference for $app: $image"
+                echo "::error::A digest-pinned image is required."
+                exit 1
+              fi
+              printf '%s\n' "$image"
+            done <<< "$images"
+          done
+
       - name: Build and push middleware
+        id: build_middleware
         uses: docker/build-push-action@v6
         with:
           context: ./middlewareNode
@@ -66,6 +111,7 @@ jobs:
             ${{ env.IMAGE_PREFIX }}/middlewarenode:latest
 
       - name: Build and push chess server
+        id: build_chessserver
         uses: docker/build-push-action@v6
         with:
           context: ./chessServer
@@ -78,6 +124,7 @@ jobs:
             ${{ env.IMAGE_PREFIX }}/chessserver:latest
 
       - name: Build and push Stockfish
+        id: build_stockfish
         uses: docker/build-push-action@v6
         with:
           context: ./stockfishServer
@@ -90,6 +137,7 @@ jobs:
             ${{ env.IMAGE_PREFIX }}/stockfishserver:latest
 
       - name: Build and push chess client
+        id: build_chessclient
         uses: docker/build-push-action@v6
         with:
           context: ./chessclient
@@ -102,6 +150,7 @@ jobs:
             ${{ env.IMAGE_PREFIX }}/chessclient:latest
 
       - name: Build and push frontend
+        id: build_frontend
         uses: docker/build-push-action@v6
         with:
           context: ./react-ystemandchess
@@ -114,13 +163,6 @@ jobs:
           tags: |
             ${{ env.IMAGE_PREFIX }}/ystemandchess:${{ env.DEPLOY_SHA }}
             ${{ env.IMAGE_PREFIX }}/ystemandchess:latest
-
-      - name: Azure login with OIDC
-        uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       # Requests reach Express through the Container Apps ingress and the
       # frontend nginx, so the middleware must trust both for req.ip (the
@@ -141,7 +183,7 @@ jobs:
           az containerapp update \
             --name ystem-middleware \
             --resource-group "$RESOURCE_GROUP" \
-            --image "${IMAGE_PREFIX}/middlewarenode:${DEPLOY_SHA}" \
+            --image "${IMAGE_PREFIX}/middlewarenode@${{ steps.build_middleware.outputs.digest }}" \
             --set-env-vars "TRUST_PROXY_HOPS=${TRUST_PROXY_HOPS}"
 
       - name: Deploy chess server
@@ -149,28 +191,28 @@ jobs:
           az containerapp update \
             --name ystem-chessserver \
             --resource-group "$RESOURCE_GROUP" \
-            --image "${IMAGE_PREFIX}/chessserver:${DEPLOY_SHA}"
+            --image "${IMAGE_PREFIX}/chessserver@${{ steps.build_chessserver.outputs.digest }}"
 
       - name: Deploy Stockfish
         run: |
           az containerapp update \
             --name ystem-stockfish \
             --resource-group "$RESOURCE_GROUP" \
-            --image "${IMAGE_PREFIX}/stockfishserver:${DEPLOY_SHA}"
+            --image "${IMAGE_PREFIX}/stockfishserver@${{ steps.build_stockfish.outputs.digest }}"
 
       - name: Deploy chess client
         run: |
           az containerapp update \
             --name ystem-chessclient \
             --resource-group "$RESOURCE_GROUP" \
-            --image "${IMAGE_PREFIX}/chessclient:${DEPLOY_SHA}"
+            --image "${IMAGE_PREFIX}/chessclient@${{ steps.build_chessclient.outputs.digest }}"
 
       - name: Deploy frontend
         run: |
           az containerapp update \
             --name ystem-frontend \
             --resource-group "$RESOURCE_GROUP" \
-            --image "${IMAGE_PREFIX}/ystemandchess:${DEPLOY_SHA}"
+            --image "${IMAGE_PREFIX}/ystemandchess@${{ steps.build_frontend.outputs.digest }}"
 
       - name: Smoke test frontend
         run: |
