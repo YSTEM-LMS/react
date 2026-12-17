@@ -112,7 +112,7 @@ export default function LessonSelection({ onGo, styleType = "page" }) {
       } else {
         try {
           const response = await fetch(
-            `${environment.urls.middlewareURL}/lessons/getCompletedLessonCount?piece=${selectedScenario}`,
+            `${environment.urls.middlewareURL}/lessons/getCompletedLessonCount?piece=${encodeURIComponent(selectedScenario)}`,
             { method: 'GET', headers: { 'Authorization': `Bearer ${cookies.login}` } }
           );
           if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);

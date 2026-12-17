@@ -22,6 +22,47 @@ require('dotenv').config();
 
 const mongoose = require("mongoose");
 const { emitLessonCompleted } = require("../services/currencyEvents");
+const defaultLessons = require("../models/defaultLessons");
+
+/**
+ * Returns the index of `piece` in a progress document's lessonsCompleted
+ * array, adding a { piece, lessonNumber: 0 } entry first if the piece is
+ * missing but is a real lesson in the newLessons catalog. This covers
+ * accounts created before a lesson was added to models/defaultLessons.js:
+ * without it, /updateLessonCompletion returned 404 for those lessons and
+ * progress could never be saved.
+ *
+ * The $push is guarded by `lessonsCompleted.piece: { $ne: piece }`, so it
+ * never overwrites or duplicates an existing entry, even if two requests
+ * race. Returns -1 when the piece is not in the catalog.
+ *
+ * @param {Db} db - database handle (for the newLessons lookup)
+ * @param {Collection} collection - users or guest collection
+ * @param {Object} filter - selects the one progress document
+ * @param {string} piece - lesson name
+ * @param {Array} lessonsCompleted - the document's current progress array
+ * @returns {Promise<number>} index of the piece's entry, or -1
+ */
+async function findOrAddProgressEntry(db, collection, filter, piece, lessonsCompleted) {
+  const indexOf = (entries) =>
+    (entries || []).findIndex((entry) => entry && entry.piece === piece);
+
+  const index = indexOf(lessonsCompleted);
+  if (index !== -1) return index;
+
+  const inCatalog = await db
+    .collection("newLessons")
+    .findOne({ piece }, { projection: { _id: 1 } });
+  if (!inCatalog) return -1;
+
+  await collection.updateOne(
+    { ...filter, "lessonsCompleted.piece": { $ne: piece } },
+    { $push: { lessonsCompleted: { piece, lessonNumber: 0 } } }
+  );
+
+  const updated = await collection.findOne(filter, { projection: { lessonsCompleted: 1 } });
+  return indexOf(updated && updated.lessonsCompleted);
+}
 
 // Cache database client to prevent repeated connections
 let cachedClient = null;
@@ -267,14 +308,11 @@ router.get(
         if (!userDoc) throw new Error("User does not exist");
         if (!userDoc.lessonsCompleted) throw new Error("User does not have lesson record");
 
-        let index = -1; // index for that piece
-        userDoc.lessonsCompleted.forEach((lesson, i) => { // try finding user's progress for that piece
-          if (lesson.piece === piece) {
-            index = i;
-          }
-        });
+        const index = await findOrAddProgressEntry(
+          db, users, { username }, piece, userDoc.lessonsCompleted
+        );
 
-        if (index === -1) { // piece progress not found
+        if (index === -1) { // not a lesson in the catalog
           return res.status(404).json("Piece not found in lessonsCompleted");
         }
 
@@ -325,83 +363,7 @@ router.get(
               expiresAt, // update new expiration date
             },
             $setOnInsert: { // add lessonsCompleted field if ip is not stored before
-              lessonsCompleted: [
-                {
-                  piece: 'Piece Checkmate 1 Basic checkmates',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Checkmate Pattern 1 Recognize the patterns',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Checkmate Pattern 2 Recognize the patterns',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Checkmate Pattern 3 Recognize the patterns',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Checkmate Pattern 4 Recognize the patterns',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Piece checkmates 2 Challenging checkmates',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Knight and Bishop Mate interactive lesson',
-                  lessonNumber: 0
-                },
-                { piece: 'The Pin Pin it to win it', lessonNumber: 0 },
-                { piece: 'The Skewer Yum - Skewers!', lessonNumber: 0 },
-                { piece: 'The Fork Use the fork, Luke', lessonNumber: 0 },
-                {
-                  piece: 'Discovered Attacks Including discovered checks',
-                  lessonNumber: 0
-                },
-                { piece: 'Double Check A very powerfull tactic', lessonNumber: 0 },
-                {
-                  piece: 'Overloaded Pieces They have too much work',
-                  lessonNumber: 0
-                },
-                { piece: 'Zwischenzug In-between moves', lessonNumber: 0 },
-                { piece: 'X-Ray Attacking through an enemy piece', lessonNumber: 0 },
-                { piece: 'Zugzwang Being forced to move', lessonNumber: 0 },
-                {
-                  piece: 'Interference Interpose a piece to great effect',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Greek Gift Study the greek gift scrifice',
-                  lessonNumber: 0
-                },
-                { piece: 'Deflection Distracting a defender', lessonNumber: 0 },
-                { piece: 'Attraction Lure a piece to bad square', lessonNumber: 0 },
-                {
-                  piece: 'Underpromotion Promote - but not to a queen!',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Desperado A piece is lost, but it can still help',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Counter Check Respond to a check with a check',
-                  lessonNumber: 0
-                },
-                { piece: 'Undermining Remove the defending piece', lessonNumber: 0 },
-                { piece: 'Clearance Get out of the way!', lessonNumber: 0 },
-                { piece: 'Key Squares Reach the key square', lessonNumber: 0 },
-                { piece: 'Opposition take the opposition', lessonNumber: 0 },
-                { piece: '7th-Rank Rook Pawn Versus a Queen', lessonNumber: 0 },
-                {
-                  piece: '7th-Rank Rook Pawn And Passive Rook vs Rook',
-                  lessonNumber: 0
-                },
-                { piece: 'Basic Rook Endgames Lucena and Philidor', lessonNumber: 0 }
-              ],
+              lessonsCompleted: defaultLessons,
             },
           },
           { upsert: true }
@@ -411,14 +373,11 @@ router.get(
           { ip: clientIp }
         );
 
-        let index = -1; // index for that piece
-        guestDoc.lessonsCompleted.forEach((lesson, i) => { // try finding user's progress for that piece
-          if (lesson.piece === piece) {
-            index = i;
-          }
-        });
+        const index = await findOrAddProgressEntry(
+          db, guests, { ip: clientIp }, piece, guestDoc.lessonsCompleted
+        );
 
-        if (index === -1) { // piece progress not found
+        if (index === -1) { // not a lesson in the catalog
           return res.status(404).json("Piece not found in lessonsCompleted");
         }
 
@@ -508,83 +467,7 @@ router.get(
               expiresAt, // update new expiration date
             },
             $setOnInsert: { // add lessonsCompleted field if ip is not stored before
-              lessonsCompleted: [
-                {
-                  piece: 'Piece Checkmate 1 Basic checkmates',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Checkmate Pattern 1 Recognize the patterns',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Checkmate Pattern 2 Recognize the patterns',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Checkmate Pattern 3 Recognize the patterns',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Checkmate Pattern 4 Recognize the patterns',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Piece checkmates 2 Challenging checkmates',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Knight and Bishop Mate interactive lesson',
-                  lessonNumber: 0
-                },
-                { piece: 'The Pin Pin it to win it', lessonNumber: 0 },
-                { piece: 'The Skewer Yum - Skewers!', lessonNumber: 0 },
-                { piece: 'The Fork Use the fork, Luke', lessonNumber: 0 },
-                {
-                  piece: 'Discovered Attacks Including discovered checks',
-                  lessonNumber: 0
-                },
-                { piece: 'Double Check A very powerfull tactic', lessonNumber: 0 },
-                {
-                  piece: 'Overloaded Pieces They have too much work',
-                  lessonNumber: 0
-                },
-                { piece: 'Zwischenzug In-between moves', lessonNumber: 0 },
-                { piece: 'X-Ray Attacking through an enemy piece', lessonNumber: 0 },
-                { piece: 'Zugzwang Being forced to move', lessonNumber: 0 },
-                {
-                  piece: 'Interference Interpose a piece to great effect',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Greek Gift Study the greek gift scrifice',
-                  lessonNumber: 0
-                },
-                { piece: 'Deflection Distracting a defender', lessonNumber: 0 },
-                { piece: 'Attraction Lure a piece to bad square', lessonNumber: 0 },
-                {
-                  piece: 'Underpromotion Promote - but not to a queen!',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Desperado A piece is lost, but it can still help',
-                  lessonNumber: 0
-                },
-                {
-                  piece: 'Counter Check Respond to a check with a check',
-                  lessonNumber: 0
-                },
-                { piece: 'Undermining Remove the defending piece', lessonNumber: 0 },
-                { piece: 'Clearance Get out of the way!', lessonNumber: 0 },
-                { piece: 'Key Squares Reach the key square', lessonNumber: 0 },
-                { piece: 'Opposition take the opposition', lessonNumber: 0 },
-                { piece: '7th-Rank Rook Pawn Versus a Queen', lessonNumber: 0 },
-                {
-                  piece: '7th-Rank Rook Pawn And Passive Rook vs Rook',
-                  lessonNumber: 0
-                },
-                { piece: 'Basic Rook Endgames Lucena and Philidor', lessonNumber: 0 }
-              ],
+              lessonsCompleted: defaultLessons,
             },
           },
           { upsert: true }

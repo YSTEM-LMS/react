@@ -1,12 +1,22 @@
 /**
- * Default lesson progress entries for newly registered users.
+ * Default lesson progress entries for newly registered users and guests.
  * Matches the canonical lesson list used across the platform.
  * All lessons start at lessonNumber: 0 (no progress).
  *
- * Used as the Mongoose default for users.lessonsCompleted.
+ * Used as the Mongoose default for users.lessonsCompleted and
+ * guest.lessonsCompleted, and by routes/lessons.js for new guest records.
  * Must stay in sync with the lesson names in the newLessons collection.
+ * Accounts created before a lesson was added here get that lesson's entry
+ * on their first completion of it (see routes/lessons.js,
+ * findOrAddProgressEntry), so no migration is needed.
  */
 module.exports = [
+  { piece: 'Pawn - It moves forward only',                    lessonNumber: 0 },
+  { piece: 'Bishop - It moves diagonally',                    lessonNumber: 0 },
+  { piece: 'Knight - It moves in an L shape',                 lessonNumber: 0 },
+  { piece: 'Rook - It moves in straight lines',               lessonNumber: 0 },
+  { piece: 'Queen - Queen = Rook + Bishop',                   lessonNumber: 0 },
+  { piece: 'King - The most important piece',                 lessonNumber: 0 },
   { piece: 'Piece Checkmate 1 Basic checkmates',              lessonNumber: 0 },
   { piece: 'Checkmate Pattern 1 Recognize the patterns',      lessonNumber: 0 },
   { piece: 'Checkmate Pattern 2 Recognize the patterns',      lessonNumber: 0 },
