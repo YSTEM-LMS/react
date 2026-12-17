@@ -17,11 +17,15 @@ any enable variable. Do not put secret values in this document or source code.
   Actionlint, syntax, documentation-example, and whitespace validation. The
   tests use mocked Azure/HTTP/socket behavior and do not prove live platform
   correctness or actual Stockfish execution.
-- The full existing application test suite was not rerun locally. All required
-  GitHub checks, including Docker builds, must pass on the proposed changes.
-- Docker and Azure CLI were unavailable locally. No actual image builds,
-  publishing, staging/production deployment, or live Azure recovery were
-  performed for this implementation.
+- The full existing application test suite was not rerun locally. GitHub CI
+  subsequently passed all eight checks, including application validation,
+  release-tool tests, all five Docker builds, and the aggregate image check.
+  See [the successful CI run](https://github.com/YSTEM-LMS/react/actions/runs/50138050270).
+  Required checks must continue to pass on subsequent revisions.
+- Docker and Azure CLI were unavailable locally. Image builds and the Stockfish
+  startup check were exercised in GitHub CI, not on the local machine. Registry
+  publishing, staging/production deployment, and live Azure recovery remain
+  unverified.
 - The required acceptance/monitoring service is not implemented in this PR, and
   an existing compatible service has not been confirmed. Providing it is
   additional engineering work, not merely entering a credential. Without it,

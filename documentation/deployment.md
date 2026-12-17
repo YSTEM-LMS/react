@@ -209,7 +209,7 @@ deployment owner approves activation and all of the following are demonstrated:
    before automatic deployment is enabled.
 
 Container rollback does not reverse incompatible database changes or undo data
-loss. Neither passing CI nor merging this foundation guarantees production
+loss. Neither passing CI nor merging this PR guarantees production
 readiness or zero downtime.
 
 ## Completion and handoff
