@@ -2,6 +2,16 @@ import React, { useEffect, useState } from "react";
 import { motion, PanInfo } from "framer-motion";
 import { cn } from "../../core/utils/cn";
 
+/** Viewport width (px) below which BottomSheet renders as a bottom sheet. Matches Tailwind's `md`. */
+export const BOTTOM_SHEET_BREAKPOINT = 768;
+
+/**
+ * Desktop (>= md) positioning for modal content rendered inside BottomSheet:
+ * centered in the viewport above the backdrop. Apply with cn() to the content root.
+ */
+export const MODAL_DESKTOP_POSITION =
+  "md:fixed md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:z-50 md:w-11/12 md:py-20";
+
 interface BottomSheetProps {
   onClose: () => void;
   children: React.ReactNode;
@@ -29,11 +39,11 @@ export function BottomSheet({
   className,
   closeOnOverlayClick = true,
 }: BottomSheetProps) {
-  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < BOTTOM_SHEET_BREAKPOINT);
 
   // Check if mobile on resize
   useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    const checkMobile = () => setIsMobile(window.innerWidth < BOTTOM_SHEET_BREAKPOINT);
     window.addEventListener("resize", checkMobile);
     return () => window.removeEventListener("resize", checkMobile);
   }, []);

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { BottomSheet } from "./BottomSheet";
+import { BottomSheet, MODAL_DESKTOP_POSITION } from "./BottomSheet";
+import { cn } from "../../core/utils/cn";
 
 /**
  * BottomSheet Component Demo
@@ -121,7 +122,7 @@ export function BottomSheetDemo() {
       {/* Badges Modal */}
       {isBadgesOpen && (
         <BottomSheet onClose={() => setIsBadgesOpen(false)}>
-          <div className="relative max-h-full w-11/12 max-w-4xl animate-modal-in overflow-y-auto overflow-x-hidden rounded-2xl bg-soft bg-none px-4 pb-6 pt-6 shadow-2xl sm:px-6 sm:pt-8 md:fixed md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:z-50 md:w-11/12 md:py-20">
+          <div className={cn("relative max-h-full w-11/12 max-w-4xl animate-modal-in overflow-y-auto overflow-x-hidden rounded-2xl bg-soft bg-none px-4 pb-6 pt-6 shadow-2xl sm:px-6 sm:pt-8", MODAL_DESKTOP_POSITION)}>
             <button
               className="absolute right-3 top-3 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-red/10 text-2xl font-bold leading-none text-red hover:bg-red/20 transition-colors"
               onClick={() => setIsBadgesOpen(false)}
@@ -166,7 +167,7 @@ export function BottomSheetDemo() {
       {/* Leaderboard Modal */}
       {isLeaderboardOpen && (
         <BottomSheet onClose={() => setIsLeaderboardOpen(false)}>
-          <div className="relative max-h-full w-11/12 max-w-4xl animate-modal-in overflow-y-auto overflow-x-hidden rounded-2xl bg-soft bg-none px-4 pb-6 pt-6 shadow-2xl sm:px-6 sm:pt-8 md:fixed md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:z-50 md:w-11/12 md:py-20">
+          <div className={cn("relative max-h-full w-11/12 max-w-4xl animate-modal-in overflow-y-auto overflow-x-hidden rounded-2xl bg-soft bg-none px-4 pb-6 pt-6 shadow-2xl sm:px-6 sm:pt-8", MODAL_DESKTOP_POSITION)}>
             <button
               className="absolute right-3 top-3 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-red/10 text-2xl font-bold leading-none text-red hover:bg-red/20 transition-colors"
               onClick={() => setIsLeaderboardOpen(false)}

@@ -18,7 +18,8 @@ import { useCookies } from "react-cookie";
 import "./BadgesModal.scss";
 import { getBadgeCatalog, getUserBadges } from "../../../../core/services/badgesApi";
 import { BadgeCard } from "../../../../components/BadgeCard";
-import { BottomSheet } from "../../../../components/BottomSheet";
+import { BottomSheet, MODAL_DESKTOP_POSITION } from "../../../../components/BottomSheet";
+import { cn } from "../../../../core/utils/cn";
 
 /**
  * BadgesModal component - displays user's badge achievements
@@ -63,7 +64,7 @@ const BadgesModal = ({ onClose, username }: { onClose: () => void; username: str
       {/* Desktop/Mobile shared modal container */}
       <div
         data-testid="badges-modal"
-        className="relative max-h-full w-11/12 max-w-4xl animate-modal-in overflow-y-auto overflow-x-hidden rounded-2xl bg-soft bg-none px-3 pb-3 pt-5 shadow-2xl sm:px-4 sm:pt-6 md:fixed md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:z-50 md:w-11/12 md:py-20"
+        className={cn("relative max-h-full w-11/12 max-w-4xl animate-modal-in overflow-y-auto overflow-x-hidden rounded-2xl bg-soft bg-none px-3 pb-3 pt-5 shadow-2xl sm:px-4 sm:pt-6", MODAL_DESKTOP_POSITION)}
       >
         <button
           className="absolute right-2 top-2 z-10 inline-flex h-10 w-10 items-center justify-center text-3xl font-extrabold leading-none text-red hover:opacity-75"
