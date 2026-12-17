@@ -1,0 +1,216 @@
+name: Release to Azure
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Shared with recovery. Never interrupt a deployment midway through promotion.
+concurrency:
+  group: azure-release
+  cancel-in-progress: false
+
+env:
+  RELEASE_COMMIT: ${{ github.event.workflow_run.head_sha }}
+  IMAGE_PREFIX: ghcr.io/ystem-lms
+
+jobs:
+  publish:
+    if: >-
+      vars.DEPLOY_OWNER_SETUP_CONFIRMED == 'true' &&
+      vars.DEPLOY_STAGING_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      STAGING_FRONTEND_CONFIG: ${{ vars.STAGING_FRONTEND_CONFIG }}
+      PRODUCTION_FRONTEND_CONFIG: ${{ vars.PRODUCTION_FRONTEND_CONFIG }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.21.0
+      - name: Validate configuration and reject stale source
+        run: node scripts/deploy/release.mjs validate-build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Test release tools
+        run: |
+          npm ci --prefix stockfishServer --ignore-scripts
+          node --test scripts/deploy/*.test.mjs
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish middleware
+        id: middleware
+        uses: docker/build-push-action@v6
+        with:
+          context: ./middlewareNode
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE_PREFIX }}/middlewarenode:${{ env.RELEASE_COMMIT }}
+      - name: Publish chess server
+        id: chessserver
+        uses: docker/build-push-action@v6
+        with:
+          context: ./chessServer
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE_PREFIX }}/chessserver:${{ env.RELEASE_COMMIT }}
+      - name: Publish Stockfish
+        id: stockfish
+        uses: docker/build-push-action@v6
+        with:
+          context: ./stockfishServer
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE_PREFIX }}/stockfishserver:${{ env.RELEASE_COMMIT }}
+      - name: Publish chess client
+        id: chessclient
+        uses: docker/build-push-action@v6
+        with:
+          context: ./chessclient
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE_PREFIX }}/chessclient:${{ env.RELEASE_COMMIT }}
+      - name: Publish staging frontend
+        id: frontend_staging
+        uses: docker/build-push-action@v6
+        with:
+          context: ./react-ystemandchess
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE_PREFIX }}/ystemandchess:${{ env.RELEASE_COMMIT }}-staging
+          build-args: |
+            REACT_APP_MIDDLEWARE_URL=${{ fromJSON(vars.STAGING_FRONTEND_CONFIG).REACT_APP_MIDDLEWARE_URL }}
+            REACT_APP_STOCKFISH_SERVER_URL=${{ fromJSON(vars.STAGING_FRONTEND_CONFIG).REACT_APP_STOCKFISH_SERVER_URL }}
+            REACT_APP_CHESS_SERVER_URL=${{ fromJSON(vars.STAGING_FRONTEND_CONFIG).REACT_APP_CHESS_SERVER_URL }}
+            REACT_APP_CHESS_CLIENT_URL=${{ fromJSON(vars.STAGING_FRONTEND_CONFIG).REACT_APP_CHESS_CLIENT_URL }}
+            REACT_APP_AGORA_APP_ID=${{ fromJSON(vars.STAGING_FRONTEND_CONFIG).REACT_APP_AGORA_APP_ID }}
+      - name: Publish production frontend
+        id: frontend_production
+        uses: docker/build-push-action@v6
+        with:
+          context: ./react-ystemandchess
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE_PREFIX }}/ystemandchess:${{ env.RELEASE_COMMIT }}-production
+          build-args: |
+            REACT_APP_MIDDLEWARE_URL=${{ fromJSON(vars.PRODUCTION_FRONTEND_CONFIG).REACT_APP_MIDDLEWARE_URL }}
+            REACT_APP_STOCKFISH_SERVER_URL=${{ fromJSON(vars.PRODUCTION_FRONTEND_CONFIG).REACT_APP_STOCKFISH_SERVER_URL }}
+            REACT_APP_CHESS_SERVER_URL=${{ fromJSON(vars.PRODUCTION_FRONTEND_CONFIG).REACT_APP_CHESS_SERVER_URL }}
+            REACT_APP_CHESS_CLIENT_URL=${{ fromJSON(vars.PRODUCTION_FRONTEND_CONFIG).REACT_APP_CHESS_CLIENT_URL }}
+            REACT_APP_AGORA_APP_ID=${{ fromJSON(vars.PRODUCTION_FRONTEND_CONFIG).REACT_APP_AGORA_APP_ID }}
+      - name: Write immutable release manifest
+        run: node scripts/deploy/release.mjs manifest
+        env:
+          IMAGE_DIGESTS: >-
+            {"middlewareNode":"${{ steps.middleware.outputs.digest }}",
+             "chessServer":"${{ steps.chessserver.outputs.digest }}",
+             "stockfishServer":"${{ steps.stockfish.outputs.digest }}",
+             "chessclient":"${{ steps.chessclient.outputs.digest }}",
+             "frontend-staging":"${{ steps.frontend_staging.outputs.digest }}",
+             "frontend-production":"${{ steps.frontend_production.outputs.digest }}"}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-manifest
+          path: release-manifest.json
+          if-no-files-found: error
+          retention-days: 30
+
+  staging:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DEPLOY_ENV: staging
+      DEPLOY_ENABLED: ${{ vars.DEPLOY_STAGING_ENABLED }}
+      DEPLOY_OWNER_SETUP_CONFIRMED: ${{ vars.DEPLOY_OWNER_SETUP_CONFIRMED }}
+      DEPLOYMENT_CONFIG: ${{ vars.DEPLOYMENT_CONFIG }}
+      ACCEPTANCE_TOKEN: ${{ secrets.ACCEPTANCE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.21.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-manifest
+      - name: Install smoke-test dependencies
+        run: npm ci --prefix stockfishServer --ignore-scripts
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy staging and verify recovery on failure
+        run: node scripts/deploy/release.mjs deploy
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Report staging failure
+        if: failure()
+        run: echo "::error::Staging failed. Inspect recovery results and the recorded release ID. Production will not run."
+
+  production:
+    needs: staging
+    if: vars.DEPLOY_PRODUCTION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DEPLOY_ENV: production
+      DEPLOY_ENABLED: ${{ vars.DEPLOY_PRODUCTION_ENABLED }}
+      DEPLOY_OWNER_SETUP_CONFIRMED: ${{ vars.DEPLOY_OWNER_SETUP_CONFIRMED }}
+      DEPLOYMENT_CONFIG: ${{ vars.DEPLOYMENT_CONFIG }}
+      ACCEPTANCE_TOKEN: ${{ secrets.ACCEPTANCE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.21.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-manifest
+      - name: Install smoke-test dependencies
+        run: npm ci --prefix stockfishServer --ignore-scripts
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy production and verify recovery on failure
+        run: node scripts/deploy/release.mjs deploy
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Report production failure
+        if: failure()
+        run: echo "::error::Production release failed. Verify recovery; use the recovery workflow if the runner was interrupted."

@@ -85,3 +85,92 @@ jobs:
       - name: Test react-ystemandchess
         run: npm test
         working-directory: ./react-ystemandchess
+
+  release-validation:
+    name: Release tooling tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.21.0
+      - run: npm ci --prefix stockfishServer --ignore-scripts
+      - run: node --test scripts/deploy/*.test.mjs
+
+  docker-build:
+    name: Docker build (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: middlewareNode
+            image: middlewarenode
+          - service: chessServer
+            image: chessserver
+          - service: stockfishServer
+            image: stockfishserver
+          - service: chessclient
+            image: chessclient
+          - service: react-ystemandchess
+            image: ystemandchess
+            build_args: |
+              REACT_APP_MIDDLEWARE_URL=https://ci.invalid/middleware
+              REACT_APP_STOCKFISH_SERVER_URL=https://ci.invalid/stockfishserver
+              REACT_APP_CHESS_SERVER_URL=https://ci.invalid/chessserver
+              REACT_APP_CHESS_CLIENT_URL=https://ci.invalid/chessclient
+              REACT_APP_AGORA_APP_ID=ci-placeholder
+    env:
+      IMAGE: ci/${{ matrix.image }}:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image without publishing
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.service }}
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: ${{ env.IMAGE }}
+          build-args: ${{ matrix.build_args || '' }}
+
+      - name: Verify Stockfish in the final image
+        if: matrix.service == 'stockfishServer'
+        run: |
+          docker run --rm --network none --entrypoint sh "$IMAGE" -ec '
+            output="$(printf "uci\nisready\nquit\n" | timeout 15s ./src/bin/stockfish_11_linux)"
+            printf "%s\n" "$output"
+            printf "%s\n" "$output" | grep -qx "uciok"
+            printf "%s\n" "$output" | grep -qx "readyok"
+          '
+
+  docker-validation:
+    name: Docker image validation
+    needs: docker-build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require all image checks to pass
+        env:
+          RESULT: ${{ needs.docker-build.result }}
+        run: |
+          if [ "$RESULT" != "success" ]; then
+            echo "::error::Docker image checks did not all pass: $RESULT"
+            exit 1
+          fi
