@@ -177,7 +177,7 @@ router.get("/graph-data",passport.authenticate("jwt"),  async (req, res) => {
 
     const eventTypesArray = events.split(',');
     const now = new Date(); // get current date
-    const then = new Date(now.getFullYear(), now.getMonth() - months, 1); // get the date from a few months back
+    const then = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1); // start of the first displayed month
     let fullMap = {}; // the returned result， e.g., {"website": {}, "game":{}...}
 
     for (let i = 0; i < eventTypesArray.length; i++) {

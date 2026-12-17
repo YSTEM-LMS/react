@@ -1,24 +1,26 @@
-function summarizeEventTimes(username, eventArray) {
-  const eventTimes = {
-    username: username,
-    mentor: 0,
-    lesson: 0,
-    play: 0,
-    puzzle: 0,
-    website: 0,
-  };
+const EVENT_TYPES = ["mentor", "lesson", "play", "puzzle", "website"];
 
-  for (let i = 0; i < eventArray.length; i++) {
-    eventTimes[eventArray[i].eventType] += eventArray[i].totalTime;
+function summarizeEventTimes(username, eventArray) {
+  const eventTimes = { username };
+  for (const eventType of EVENT_TYPES) {
+    eventTimes[eventType] = 0;
   }
 
-  eventTimes.mentor = Math.round(eventTimes.mentor / 60);
-  eventTimes.lesson = Math.round(eventTimes.lesson / 60);
-  eventTimes.play = Math.round(eventTimes.play / 60);
-  eventTimes.puzzle = Math.round(eventTimes.puzzle / 60);
-  eventTimes.website = Math.round(eventTimes.website / 60);
+  for (const event of eventArray) {
+    if (EVENT_TYPES.includes(event.eventType)) {
+      eventTimes[event.eventType] += event.totalTime;
+    }
+  }
+
+  for (const eventType of EVENT_TYPES) {
+    eventTimes[eventType] = Math.round(eventTimes[eventType] / 60);
+  }
 
   return eventTimes;
+}
+
+function formatYearMonth(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
 function buildMonthlyTimeSeries(eventArray, months, now) {
@@ -26,7 +28,7 @@ function buildMonthlyTimeSeries(eventArray, months, now) {
   for (let i = 0; i < eventArray.length; i++) {
     const event = eventArray[i];
     const date = new Date(event.startTime);
-    const yearMonth = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    const yearMonth = formatYearMonth(date);
 
     if (!monthlyTimeMap[yearMonth]) monthlyTimeMap[yearMonth] = 0;
     monthlyTimeMap[yearMonth] += event.totalTime;
@@ -35,7 +37,7 @@ function buildMonthlyTimeSeries(eventArray, months, now) {
   const fullResult = [];
   for (let i = months - 1; i >= 0; i--) {
     const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const yearMonth = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    const yearMonth = formatYearMonth(date);
     fullResult.push({
       monthText: date.toLocaleString("en-US", { month: "short" }),
       timeSpent: Math.round((monthlyTimeMap[yearMonth] || 0) / 60),

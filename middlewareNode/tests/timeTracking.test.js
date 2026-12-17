@@ -44,6 +44,25 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+describe("time tracking authentication", () => {
+  test.each([
+    ["post", "/timeTracking/start"],
+    ["put", "/timeTracking/update"],
+    ["get", "/timeTracking/statistics"],
+    ["get", "/timeTracking/latest"],
+    ["get", "/timeTracking/graph-data"],
+  ])("rejects logged-out %s requests to %s", async (method, path) => {
+    mockAuthUser = null;
+
+    const res = await request(app)[method](path);
+
+    expect(res.status).toBe(401);
+    expect(TimeTracking.create).not.toHaveBeenCalled();
+    expect(TimeTracking.findOne).not.toHaveBeenCalled();
+    expect(TimeTracking.find).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /timeTracking/start", () => {
   test("creates an event and returns it", async () => {
     const createdEvent = { username: "alice", eventType: "lesson", totalTime: 0 };
@@ -104,6 +123,7 @@ describe("GET /timeTracking/statistics", () => {
       { eventType: "puzzle", totalTime: 150 },
       { eventType: "website", totalTime: 30 },
       { eventType: "lesson", totalTime: 30 },
+      { eventType: "chess", totalTime: 60 },
     ]);
 
     const res = await request(app).get("/timeTracking/statistics?username=alice");
@@ -172,6 +192,26 @@ describe("GET /timeTracking/latest", () => {
 });
 
 describe("GET /timeTracking/graph-data", () => {
+  test("queries only the current month when one month is requested", async () => {
+    jest.useFakeTimers().setSystemTime(new Date(2026, 0, 15, 12));
+    TimeTracking.find.mockResolvedValue([]);
+
+    const res = await request(app)
+      .get("/timeTracking/graph-data")
+      .query({ username: "alice", months: "1", events: "lesson" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ lesson: [{ monthText: "Jan", timeSpent: 0 }] });
+    expect(TimeTracking.find).toHaveBeenCalledWith({
+      username: "alice",
+      eventType: "lesson",
+      startTime: {
+        $gte: new Date(2026, 0, 1),
+        $lte: new Date(2026, 0, 15, 12),
+      },
+    });
+  });
+
   test("buckets event minutes by month across a year boundary", async () => {
     jest.useFakeTimers().setSystemTime(new Date(2026, 0, 15, 12));
     TimeTracking.find.mockResolvedValue([
@@ -196,7 +236,7 @@ describe("GET /timeTracking/graph-data", () => {
       username: "alice",
       eventType: "lesson",
       startTime: {
-        $gte: new Date(2025, 9, 1),
+        $gte: new Date(2025, 10, 1),
         $lte: new Date(2026, 0, 15, 12),
       },
     });

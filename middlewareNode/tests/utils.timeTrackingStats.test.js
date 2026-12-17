@@ -23,6 +23,24 @@ describe("summarizeEventTimes", () => {
       website: 1,
     });
   });
+
+  test("ignores unknown event types without changing the response shape or username", () => {
+    expect(
+      summarizeEventTimes("alice", [
+        { eventType: "chess", totalTime: 60 },
+        { eventType: "username", totalTime: 60 },
+        { eventType: "__proto__", totalTime: 60 },
+        { eventType: "lesson", totalTime: 60 },
+      ])
+    ).toEqual({
+      username: "alice",
+      mentor: 0,
+      lesson: 1,
+      play: 0,
+      puzzle: 0,
+      website: 0,
+    });
+  });
 });
 
 describe("buildMonthlyTimeSeries", () => {
