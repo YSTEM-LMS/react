@@ -129,6 +129,8 @@ beforeEach(() => {
       });
     } else if (url.includes('getMentorship')) {
       return Promise.resolve({
+        ok: true,
+        status: 200,
         json: () =>
           Promise.resolve({
             firstName: 'Mock',
@@ -159,6 +161,31 @@ afterEach(() => {
 });
 
 describe('NewMentorProfile', () => {
+  // A mentor without an assigned student must see the "no student" panel and
+  // the page must never try to claim a student on its own (it used to
+  // auto-claim the account named "student").
+  test('shows the no-student panel and never auto-assigns a student', async () => {
+    const baseFetch = global.fetch as jest.Mock;
+    const defaultImpl = baseFetch.getMockImplementation()!;
+    baseFetch.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('getMentorship')) {
+        return Promise.resolve({
+          ok: false,
+          status: 404,
+          json: () => Promise.resolve({ error: 'No mentorship found' }),
+        });
+      }
+      return defaultImpl(url, init);
+    });
+
+    await renderProfile();
+
+    expect(await screen.findByText(/No Student Assigned Yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Time Spent:/i)).not.toBeInTheDocument();
+    const calledUrls = baseFetch.mock.calls.map(([url]) => String(url));
+    expect(calledUrls.some((u) => u.includes('updateMentorship'))).toBe(false);
+  });
+
   // unit test on basic rendering
   test('renders the profile page', async () => {
     await renderProfile();
