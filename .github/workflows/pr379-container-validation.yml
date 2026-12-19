@@ -1,0 +1,65 @@
+name: PR 379 container runtime validation
+
+on:
+  push:
+    branches: [validation/pr379-container]
+
+permissions:
+  contents: read
+
+jobs:
+  container-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout validation script
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout exact reviewed PR revision
+        uses: actions/checkout@v4
+        with:
+          ref: 171f4ca6a626490982fa7e91ff563f745df32910
+          path: reviewed
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.21.0
+      - name: Install test client dependencies
+        run: npm ci --prefix reviewed/chessServer --ignore-scripts --no-audit --no-fund
+      - name: Build exact PR image
+        run: docker build --platform linux/amd64 -t chessserver:pr379 ./reviewed/chessServer
+      - name: Start isolated test container
+        run: |
+          docker run --detach --name chessserver-pr379 \
+            --publish 127.0.0.1:3001:3001 \
+            --env NODE_ENV=production --env PORT=3001 \
+            --env MIDDLEWARE_URL=https://ci.invalid \
+            --env CHESS_SERVICE_KEY=synthetic-validation-only \
+            --env CORS_ORIGIN=http://localhost:3000 \
+            chessserver:pr379
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3001/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Container did not become healthy"
+          exit 1
+      - name: Verify HTTP and both Socket.IO transports against container
+        working-directory: reviewed
+        env:
+          TARGET_URL: http://127.0.0.1:3001
+        run: node ../scripts/validation/chessserver-runtime.cjs
+      - name: Show test container logs
+        if: always()
+        run: |
+          if docker container inspect chessserver-pr379 >/dev/null 2>&1; then
+            docker logs chessserver-pr379
+          fi
+      - name: Remove test container
+        if: always()
+        run: |
+          if docker container inspect chessserver-pr379 >/dev/null 2>&1; then
+            docker rm --force chessserver-pr379
+          fi
