@@ -4,6 +4,7 @@ import { useCookies } from "react-cookie";
 import { environment } from "../../../environments";
 import AuthLayout from "./AuthLayout";
 import stemette from "../../../assets/images/StreakProgressAssets/stemette.svg";
+import { Button } from "../../../components/Button/Button";
 
 const inputClass = (invalid: boolean) =>
   `w-full rounded-lg border-2 px-4 py-3.5 text-base text-dark bg-white caret-dark
@@ -298,8 +299,8 @@ const AddChild = () => {
         </div>
 
         <div className="flex justify-center gap-4 pt-2">
-          <button type="submit" className="btn-yellow px-10">Add</button>
-          <button type="button" onClick={handleCancel} className="btn-cancel px-10">Cancel</button>
+          <Button type="submit" variant="accent" size="lg" className="px-10">Add</Button>
+          <Button type="button" variant="outline" size="lg" onClick={handleCancel} className="px-10">Cancel</Button>
         </div>
       </form>
       </AuthLayout>
