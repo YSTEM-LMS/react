@@ -4,6 +4,8 @@ import { useCookies } from 'react-cookie';
 import { Chess } from 'chess.js';
 import { io } from 'socket.io-client';
 import ChessBoard, { ChessBoardRef } from '../../../../components/ChessBoard/ChessBoard';
+import { LessonPopup } from './LessonPopup';
+import { ProgressBar } from '../../../../components/ProgressBar';
 import PromotionPopup from '../../lessons-main/PromotionPopup';
 import MoveTracker from '../move-tracker/MoveTracker';
 import { environment } from "../../../../environments";
@@ -995,13 +997,13 @@ const LessonOverlay: React.FC<LessonOverlayProps> = ({
         {!isInfoOnly && (
           <div className="flex flex-wrap items-center justify-center gap-4">
             <button
-              className="min-w-[10rem] rounded-lg border-0 bg-primary px-5 py-3 text-lg font-bold text-dark transition hover:bg-[#63a517] disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-w-[10rem] rounded-lg border-0 bg-primary px-5 py-3 text-lg font-bold text-dark transition hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-40"
               onClick={() => chessBoardRef.current?.flip()}
             >
               Flip board
             </button>
             <button
-              className="min-w-[10rem] rounded-lg border-0 bg-primary px-5 py-3 text-lg font-bold text-dark transition hover:bg-[#63a517] disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-w-[10rem] rounded-lg border-0 bg-primary px-5 py-3 text-lg font-bold text-dark transition hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-40"
               onClick={undoMove}
               disabled={moveHistory.length === 0}
             >
@@ -1025,7 +1027,7 @@ const LessonOverlay: React.FC<LessonOverlayProps> = ({
           <div className="flex items-start justify-between gap-4">
             <h1 className="text-[clamp(1.5rem,2vw,2.25rem)] font-black text-dark">{piece}</h1>
             <button
-              className="flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-lg bg-primary p-1 text-[50px] text-dark transition hover:bg-[#63a517]"
+              className="flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-lg bg-primary p-1 text-[50px] text-dark transition hover:brightness-90"
               data-testid="reset-button"
               onClick={handleReset}
             >
@@ -1041,7 +1043,7 @@ const LessonOverlay: React.FC<LessonOverlayProps> = ({
 
           {isInfoOnly && (
             <button
-              className="mt-5 block rounded-md bg-primary px-6 py-3 text-base font-bold text-dark transition hover:bg-[#63a517]"
+              className="mt-5 block rounded-md bg-primary px-6 py-3 text-base font-bold text-dark transition hover:brightness-90"
               onClick={async () => {
                 await updateCompletion();
                 await nextLesson();
@@ -1059,7 +1061,7 @@ const LessonOverlay: React.FC<LessonOverlayProps> = ({
               </button>
             ) : (
               <button
-                className="flex h-[35px] w-[100px] items-center gap-1 rounded-md bg-primary px-2 text-dark transition hover:bg-[#63a517]"
+                className="flex h-[35px] w-[100px] items-center gap-1 rounded-md bg-primary px-2 text-dark transition hover:brightness-90"
                 onClick={previousLesson}
               >
                 <BackIcon className="h-4 w-4 shrink-0" />
@@ -1074,7 +1076,7 @@ const LessonOverlay: React.FC<LessonOverlayProps> = ({
               </button>
             ) : (
               <button
-                className="flex h-[35px] w-[100px] items-center justify-end gap-1 rounded-md bg-primary px-2 text-dark transition hover:bg-[#63a517]"
+                className="flex h-[35px] w-[100px] items-center justify-end gap-1 rounded-md bg-primary px-2 text-dark transition hover:brightness-90"
                 onClick={nextLesson}
               >
                 <p className="text-base font-bold leading-none">Next</p>
@@ -1114,99 +1116,42 @@ const LessonOverlay: React.FC<LessonOverlayProps> = ({
         )}
       </div>
 
-      {ShowError && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-[2px]">
-          <div className="w-[min(90vw,420px)] rounded-[24px] border-[3px] border-[#1F1F1F] bg-white px-6 py-8 text-center shadow-[8px_8px_0_rgba(31,31,31,0.15)]">
-            <div className="mb-4 flex justify-center">
-              <svg width="80" height="80" viewBox="0 0 120 120" className="block">
-                <circle cx="60" cy="60" r="54" fill="none" stroke="#f57c7c" strokeWidth="6" />
-                <path d="M40 40 L80 80" fill="none" stroke="#f57c7c" strokeWidth="8" strokeLinecap="round" />
-                <path d="M80 40 L40 80" fill="none" stroke="#f57c7c" strokeWidth="8" strokeLinecap="round" />
-              </svg>
-            </div>
-            <p className="text-2xl font-black text-dark">Failed to load content</p>
-            <p className="mt-2 text-base text-gray">Please reload page</p>
-          </div>
-        </div>
-      )}
+      {ShowError && <LessonPopup icon="error" title="Failed to load content" message="Please reload page" />}
 
       {showVPopup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-[2px]">
-          <div className="w-[min(90vw,420px)] rounded-[24px] border-[3px] border-[#1F1F1F] bg-white px-6 py-8 text-center shadow-[8px_8px_0_rgba(31,31,31,0.15)]">
-            <div className="mb-4 flex justify-center">
-              <svg width="80" height="80" viewBox="0 0 120 120" className="block">
-                <circle cx="60" cy="60" r="54" fill="none" stroke="#beea8b" strokeWidth="6" />
-                <path d="M35 60 L55 80 L85 40" fill="none" stroke="#beea8b" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </div>
-            <p className="text-2xl font-black text-dark">Lesson completed!</p>
-            <p className="mt-2 text-base text-gray">Good job!</p>
-            <button className="mt-5 w-full rounded-md bg-primary px-4 py-3 text-base font-bold text-dark transition hover:bg-[#63a517]" onClick={handleVPopup}>OK</button>
-          </div>
-        </div>
+        <LessonPopup icon="success" title="Lesson completed!" message="Good job!" actionLabel="OK" onAction={handleVPopup} />
       )}
 
       {showXPopup && !showVPopup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-[2px]">
-          <div className="w-[min(90vw,420px)] rounded-[24px] border-[3px] border-[#1F1F1F] bg-white px-6 py-8 text-center shadow-[8px_8px_0_rgba(31,31,31,0.15)]">
-            <div className="mb-4 flex justify-center">
-              <svg width="80" height="80" viewBox="0 0 120 120" className="block">
-                <circle cx="60" cy="60" r="54" fill="none" stroke="#f57c7c" strokeWidth="6" />
-                <path d="M40 40 L80 80" fill="none" stroke="#f57c7c" strokeWidth="8" strokeLinecap="round" />
-                <path d="M80 40 L40 80" fill="none" stroke="#f57c7c" strokeWidth="8" strokeLinecap="round" />
-              </svg>
-            </div>
-            <p className="text-2xl font-black text-dark">{popupMessage}</p>
-            <p className="mt-2 text-base text-gray">Please try again.</p>
-            <button className="mt-5 w-full rounded-md bg-primary px-4 py-3 text-base font-bold text-dark transition hover:bg-[#63a517]" onClick={handleXPopup}>OK</button>
-          </div>
-        </div>
+        <LessonPopup icon="error" title={popupMessage} message="Please try again." actionLabel="OK" onAction={handleXPopup} />
       )}
 
-      {showLPopup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-[2px]">
-          <div className="w-[min(90vw,420px)] rounded-[24px] border-[3px] border-[#1F1F1F] bg-white px-6 py-8 text-center shadow-[8px_8px_0_rgba(31,31,31,0.15)]">
-            <div className="mb-4 flex justify-center">
-              <svg width="80" height="80" viewBox="0 0 120 120" className="block animate-[spin_1.1s_linear_infinite]">
-                <circle cx="60" cy="60" r="54" fill="none" stroke="#7fcc26" strokeWidth="6" />
-              </svg>
-            </div>
-            <p className="text-2xl font-black text-dark">Loading lesson...</p>
-            <p className="mt-2 text-base text-gray">Please wait</p>
-          </div>
-        </div>
-      )}
+      {showLPopup && <LessonPopup icon="loading" title="Loading lesson..." message="Please wait" />}
 
       {showInstruction && (
-        <div className={`fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-[2px] ${isFading ? 'opacity-0 transition-opacity duration-500' : ''}`} style={{ pointerEvents: 'none' }}>
-          <div className="w-[min(90vw,420px)] rounded-[24px] border-[3px] border-[#1F1F1F] bg-white px-6 py-8 text-center shadow-[8px_8px_0_rgba(31,31,31,0.15)]" style={{ pointerEvents: 'auto' }}>
-            <p className="text-2xl font-black text-dark">Lesson Instructions</p>
-            <p className="mt-3 text-base text-gray">{info}</p>
-            <div className="mt-5 h-1.5 w-full overflow-hidden rounded-sm bg-[#e0e0e0]">
-              <div className="h-full rounded-sm bg-primary transition-[width] duration-100" style={{ width: `${progress}%` }} />
-            </div>
-            <button
-              className="mt-5 w-full rounded-md bg-primary px-4 py-3 text-base font-bold text-dark transition hover:bg-[#63a517]"
-              onClick={() => { setIsFading(true); setTimeout(() => setShowInstruction(false), 500); }}
-            >
-              Got it
-            </button>
-          </div>
-        </div>
+        <LessonPopup
+          title="Lesson Instructions"
+          message={info}
+          fading={isFading}
+          passThrough
+          actionLabel="Got it"
+          onAction={() => { setIsFading(true); setTimeout(() => setShowInstruction(false), 500); }}
+        >
+          <ProgressBar value={progress} size="sm" label="Time left to read the instructions" className="mt-5" />
+        </LessonPopup>
       )}
 
       {allLessonsDone && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-[2px]">
-          <div className="w-[min(90vw,420px)] rounded-[24px] border-[3px] border-[#1F1F1F] bg-white px-6 py-8 text-center shadow-[8px_8px_0_rgba(31,31,31,0.15)]">
-            <p className="text-2xl font-black text-dark">🎉 Congratulations!</p>
-            <p className="mt-3 text-base text-gray">You have completed all lessons for this scenario.</p>
-            <button className="mt-5 w-full rounded-md bg-primary px-4 py-3 text-base font-bold text-dark transition hover:bg-[#63a517]" onClick={() => {
-              setAllLessonsDone(false);
-              if (navigateFunc) navigateFunc();
-              else navigate('/lessons-selection');
-            }}>Go to Lessons</button>
-          </div>
-        </div>
+        <LessonPopup
+          title="🎉 Congratulations!"
+          message="You have completed all lessons for this scenario."
+          actionLabel="Go to Lessons"
+          onAction={() => {
+            setAllLessonsDone(false);
+            if (navigateFunc) navigateFunc();
+            else navigate('/lessons-selection');
+          }}
+        />
       )}
 
       {isPromoting && (
