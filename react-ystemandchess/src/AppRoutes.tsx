@@ -38,6 +38,7 @@ import NewMentorProfile from "./features/mentor/mentor-profile/NewMentorProfile"
 import NewStudentProfile from "./features/student/student-profile/NewStudentProfile";
 import AdminProfile from "./features/admin/AdminProfile";
 import userPortraitImg from "./assets/images/user-portrait-placeholder.svg";
+import { BottomSheetDemo } from "./components/BottomSheet/BottomSheet.demo";
 
 const userName = "Nimesh Patel";
 
@@ -128,6 +129,11 @@ const AppRoutes = () => {
       <Route path="/analytics" element={<AdminRoute />}>
         <Route index element={<AnalyticsLayout />} />
       </Route>
+
+      {/* Component demos - development only, never exposed in production */}
+      {process.env.NODE_ENV !== "production" && (
+        <Route path="/demo/bottom-sheet" element={<BottomSheetDemo />} />
+      )}
     </Routes>
   );
 };
