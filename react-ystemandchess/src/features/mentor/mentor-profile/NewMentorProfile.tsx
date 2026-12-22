@@ -10,6 +10,7 @@ import Lessons from "../../lessons/lessons-main/Lessons";
 import LessonSelection from "../../lessons/lessons-selection/LessonsSelection";
 import LessonOverlay from "../../lessons/piece-lessons/lesson-overlay/Lesson-overlay";
 import Puzzles from "../../puzzles/Puzzles";
+import { LiveSessionProvider, MentorSessionPanel, SharedScreenView } from "../../meeting";
 
 interface NewMentorProfileProps {
   userPortraitSrc: string;
@@ -253,15 +254,10 @@ ${session.actions && session.actions.length > 0 ? session.actions.map((act: any,
         method: 'GET',
         headers: { 'Authorization': `Bearer ${cookies.login}` }
       });
-      if (res.status === 404) {
-        console.warn("Mentorship not set. Automatically setting default student 'student'...");
-        await setStubStudent("student");
-        // Retry fetch once mentorship is established
-        setTimeout(() => {
-          fetchStudentData();
-        }, 500);
-        return;
-      }
+      // 404 = no assigned student yet. Leave hasStudent false so the
+      // "no student" panel shows; assignment happens at sign-up or via a
+      // coordinator, never automatically from this page.
+      if (!res.ok) return;
       const data = await res.json();
       if (data && data.username) {
         setStudentFirstName(data.firstName || "Test");
@@ -271,24 +267,6 @@ ${session.actions && session.actions.length > 0 ? session.actions.map((act: any,
       }
     } catch (err) {
       console.error("Error fetching student data:", err);
-    }
-  }
-
-  const setStubStudent = async (stubStudentUsername) => {
-    console.log("Setting stub student:", stubStudentUsername);
-    try {
-      const response = await fetch(`${environment.urls.middlewareURL}/user/updateMentorship?mentorship=${stubStudentUsername}`, {
-        method: 'PUT',
-        headers: { 
-          'Authorization': `Bearer ${cookies.login}`,
-          'Content-Type': 'application/json'
-        }
-      });
-      const data = await response.json();
-      console.log("Set student response:", data);
-      return data;
-    } catch (err) {
-      console.error("Error updating mentorship:", err);
     }
   }
 
@@ -412,6 +390,8 @@ ${session.actions && session.actions.length > 0 ? session.actions.map((act: any,
       case "mentor":
         return (
           <div id="inventory-content-mentor" className="inventory-content active-content">
+            <MentorSessionPanel />
+
             <div className="inventory-content-headingbar">
               <h2>Student Completed AI Coaching</h2>
               <h4>Recent completed sessions & committed plans</h4>
@@ -569,6 +549,7 @@ ${session.actions && session.actions.length > 0 ? session.actions.map((act: any,
   const tabContent = useMemo(() => renderTabContent(), [activeTab, events, loading, hasMore]);
 
   return (
+    <LiveSessionProvider role="mentor">
     <main id="main-inventory-content">
       <section className="inv-intro">
         <div className="inv-intro-portrait">
@@ -615,7 +596,9 @@ ${session.actions && session.actions.length > 0 ? session.actions.map((act: any,
                 "chessLessons", "games", "puzzles",
                 "playComputer", "recordings", "backpack"].map((tab) => { 
                     const displayName =
-                    tab === "chessLessons"
+                    tab === "mentor"
+                      ? "Mentor Session"
+                      : tab === "chessLessons"
                       ? "Chess Lessons"
                       : tab === "playComputer"
                         ? "Play with Computer"
@@ -635,13 +618,16 @@ ${session.actions && session.actions.length > 0 ? session.actions.map((act: any,
             </ul>
           </nav>
 
-          <div className="inv-inventory-content-content">{tabContent}</div>
+          <div className="inv-inventory-content-content">
+            <SharedScreenView />
+            {tabContent}
+          </div>
         </div>
       </section>
       ) : (
       <section className="no-student-message">
-        <h1>No Student Selected</h1>
-        <p>Please select a student to view their progress.</p>
+        <h1>No Student Assigned Yet</h1>
+        <p>Ask your program coordinator to connect you with a student. Their progress will show up here once you're matched.</p>
       </section>
       )}
 
@@ -794,6 +780,7 @@ ${session.actions && session.actions.length > 0 ? session.actions.map((act: any,
         </div>
       )}
     </main>
+    </LiveSessionProvider>
   );
 };
 
