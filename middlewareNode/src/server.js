@@ -103,6 +103,9 @@ connectDB().then(() => {
   }
 });
 
+// Public liveness and readiness probes for deployment validation.
+app.use(require("./routes/health"));
+
 // Initialize JSON middleware for parsing request bodies
 app.use(express.json({ extended: false }));
 
