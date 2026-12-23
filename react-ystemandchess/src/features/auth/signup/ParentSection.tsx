@@ -5,6 +5,7 @@ import { environment } from "../../../environments";
 import treesGroup from "../../../assets/images/Trees-Group.png";
 import stemmyVine from "../../../assets/images/ActivitiesAssets/stemmy.svg";
 import OnboardingSteps from "./OnboardingSteps";
+import { Button } from "../../../components/Button/Button";
 
 type Child = {
   _id: string;
@@ -101,13 +102,15 @@ const ParentSection = () => {
                   </button>
                 ))}
 
-                <button
-                  type="button"
+                <Button
+                  variant="accent"
+                  size="lg"
+                  fullWidth
                   onClick={() => navigate("/signup/parent/add-child")}
-                  className="btn-yellow w-full mt-2"
+                  className="mt-2"
                 >
                   Add Another Child
-                </button>
+                </Button>
 
                 <p className="text-sm text-gray text-center">
                   Select a child to open their page, or add another.

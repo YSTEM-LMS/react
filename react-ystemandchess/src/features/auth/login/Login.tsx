@@ -5,6 +5,7 @@ import { useCookies } from 'react-cookie';
 import stemmy from "../../../assets/images/StreakProgressAssets/stemmy.svg";
 import stemette from "../../../assets/images/StreakProgressAssets/stemette.svg";
 import treesGroup from "../../../assets/images/Trees-Group.png";
+import { Button } from "../../../components/Button/Button";
 
 const Login = () => {
   const [username, setUsername] = useState("");
@@ -204,14 +205,16 @@ const Login = () => {
         </div>
 
         <div className="flex justify-center pt-2">
-          <button
+          <Button
             type="submit"
             aria-label="Login Button"
-            disabled={isLoading}
-            className="btn-green px-10"
+            loading={isLoading}
+            loadingText="Signing in…"
+            size="lg"
+            className="px-10"
           >
             Enter
-          </button>
+          </Button>
         </div>
       </form>
 

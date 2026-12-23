@@ -4,6 +4,7 @@ import { useCookies } from "react-cookie";
 import { environment } from "../../../environments";
 import AuthLayout from "./AuthLayout";
 import stemmyVine from "../../../assets/images/ActivitiesAssets/stemmy.svg";
+import { Button } from "../../../components/Button/Button";
 
 const inputClass = (invalid: boolean) =>
   `w-full rounded-lg border-2 px-4 py-3.5 text-base text-dark bg-white caret-dark
@@ -284,7 +285,7 @@ const ParentSignUp = () => {
         </div>
 
         <div className="flex justify-center pt-2">
-          <button type="submit" className="btn-yellow px-10">Sign Up</button>
+          <Button type="submit" variant="accent" size="lg" className="px-10">Sign Up</Button>
         </div>
       </form>
       </AuthLayout>

@@ -2,6 +2,8 @@ import { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import mascot from "../../../assets/images/student/STEMy_Mascot_transparent.png";
 import OnboardingSteps from "./OnboardingSteps";
+import { buttonVariants } from "../../../components/Button/Button";
+import { cn } from "../../../core/utils/cn";
 
 type SideLink = { label: string; to: string };
 
@@ -28,7 +30,12 @@ const AuthLayout = ({ panelTitle, step, tightSides, links = defaultLinks, childr
           <Link
             key={b.to}
             to={b.to}
-            className={`btn-yellow w-full text-center ${tightSides ? "py-3 text-sm" : "py-6"}`}
+            className={cn(
+              buttonVariants({ variant: "accent", size: "lg", fullWidth: true }),
+              // Labels like "Benefit of Computer Science" wrap instead of overflowing.
+              "h-auto whitespace-normal text-center",
+              tightSides ? "py-3 text-sm" : "py-6"
+            )}
           >
             {b.label}
           </Link>
