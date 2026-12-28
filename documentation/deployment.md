@@ -221,3 +221,7 @@ Azure login, staging deployment, or production deployment runs.
 Operational completion requires external setup, real staging/deployment/recovery
 evidence, and an explicit owner decision to enable production. Unit tests with a
 mocked Azure adapter are not evidence that the live Azure configuration is ready.
+
+## Deployment target
+
+Set `DEPLOY_TARGET=container-apps` for Container Apps. For existing Azure VMs, see [VM deployment](vm-deployment.md).

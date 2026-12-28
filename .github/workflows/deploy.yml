@@ -21,6 +21,7 @@ env:
 jobs:
   publish:
     if: >-
+      (vars.DEPLOY_TARGET == 'vm' || vars.DEPLOY_TARGET == 'container-apps') &&
       vars.DEPLOY_OWNER_SETUP_CONFIRMED == 'true' &&
       vars.DEPLOY_STAGING_ENABLED == 'true' &&
       github.event.workflow_run.conclusion == 'success' &&
@@ -136,6 +137,7 @@ jobs:
 
   staging:
     needs: publish
+    if: vars.DEPLOY_TARGET == 'container-apps'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: staging
@@ -176,7 +178,7 @@ jobs:
 
   production:
     needs: staging
-    if: vars.DEPLOY_PRODUCTION_ENABLED == 'true'
+    if: vars.DEPLOY_TARGET == 'container-apps' && vars.DEPLOY_PRODUCTION_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: production
@@ -214,3 +216,76 @@ jobs:
       - name: Report production failure
         if: failure()
         run: echo "::error::Production release failed. Verify recovery; use the recovery workflow if the runner was interrupted."
+
+  vm-staging:
+    needs: publish
+    if: >-
+      vars.DEPLOY_TARGET == 'vm' &&
+      vars.DEPLOY_OWNER_SETUP_CONFIRMED == 'true' &&
+      vars.DEPLOY_STAGING_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: staging
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-manifest
+          path: .
+
+      - name: Deploy immutable release to VM
+        env:
+          DEPLOY_ENV: staging
+          VM_SSH_HOST: ${{ vars.VM_SSH_HOST }}
+          VM_SSH_USER: ${{ vars.VM_SSH_USER }}
+          VM_SSH_PRIVATE_KEY: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+          VM_SSH_KNOWN_HOSTS: ${{ secrets.VM_SSH_KNOWN_HOSTS }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/deploy/vm-ssh.sh release-manifest.json
+
+  vm-production:
+    needs: [publish, vm-staging]
+    if: >-
+      vars.DEPLOY_TARGET == 'vm' &&
+      vars.DEPLOY_OWNER_SETUP_CONFIRMED == 'true' &&
+      vars.DEPLOY_STAGING_ENABLED == 'true' &&
+      vars.DEPLOY_PRODUCTION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-manifest
+          path: .
+
+      - name: Deploy immutable release to VM
+        env:
+          DEPLOY_ENV: production
+          VM_SSH_HOST: ${{ vars.VM_SSH_HOST }}
+          VM_SSH_USER: ${{ vars.VM_SSH_USER }}
+          VM_SSH_PRIVATE_KEY: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+          VM_SSH_KNOWN_HOSTS: ${{ secrets.VM_SSH_KNOWN_HOSTS }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/deploy/vm-ssh.sh release-manifest.json
