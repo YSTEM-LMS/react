@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router";
+import { Button } from "../../components/Button/Button";
 import Book1 from "../../assets/images/book-howtostart.png";
 import Book2 from "../../assets/images/book-thezerodollar.png";
 import TreesGroup from "../../assets/images/Trees-Group.png";
@@ -131,13 +132,15 @@ const Home = () => {
             Science.
           </p>
 
-          <button
-            className="btn-primary mt-4 self-start"
+          <Button
+            variant="dark"
+            size="lg"
+            className="rounded-full mt-4 self-start"
             onClick={handleDonateButton}
             aria-label="Donate to Y STEM and Chess"
           >
             Donate
-          </button>
+          </Button>
         </div>
 
         <div className="w-full md:w-1/2 flex items-center justify-center">
@@ -172,13 +175,15 @@ const Home = () => {
             For students who qualify for <br />free and reduced lunch.<br />
             Our lessons are free.
           </p>
-          <button
-            className="btn-primary mt-auto mb-4"
+          <Button
+            variant="dark"
+            size="lg"
+            className="rounded-full mt-auto mb-4"
             aria-label="Join now for free"
             onClick={() => navigate("/signup/parent")}
           >
             Join Now!
-          </button>
+          </Button>
         </div>
 
         {/* Premium Card */}
@@ -189,13 +194,15 @@ const Home = () => {
             For students who don't qualify <br />for free and reduced lunch.
             <br />$25 / Week <br />First lesson is FREE. <br />Cancel anytime.
           </p>
-          <button
-            className="btn-primary mt-auto mb-4"
+          <Button
+            variant="dark"
+            size="lg"
+            className="rounded-full mt-auto mb-4"
             aria-label="Join now premium"
             onClick={() => navigate("/signup/parent")}
           >
             Join Now!
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -229,13 +236,15 @@ const Home = () => {
           <div className="text-xl md:text-4xl font-bold text-dark text-center mt-4 mb-4">
             Start now and sign up later!
           </div>
-          <button
-            className="btn-primary"
+          <Button
+            variant="dark"
+            size="lg"
+            className="rounded-full"
             onClick={() => navigate("./play")}
             aria-label="Get started"
           >
             Get Started!
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -261,12 +270,14 @@ const Home = () => {
                 alt={`${book.title} cover`}
                 className="w-[160px] h-auto mb-4"
               />
-              <button
-                className="btn-primary"
+              <Button
+                variant="dark"
+                size="lg"
+                className="rounded-full"
                 aria-label={`Buy now ${book.title}`}
                 onClick={() => handleBuyNow(book.title)}
               >Buy Now!
-              </button>
+              </Button>
             </div>
 
             <div className="flex-1">

@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from "uuid";
 import { useCookies } from "react-cookie";
 import ChessBoard, { ChessBoardRef } from "../../components/ChessBoard/ChessBoard";
 import { useChessSocket } from "../lessons/piece-lessons/lesson-overlay/hooks/useChessSocket";
+import { Button } from "../../components/Button/Button";
 import { Move } from "../../core/types/chess";
 import { SetPermissionLevel } from "../../globals";
 
@@ -269,20 +270,18 @@ const PuzzleStreak = () => {
         <div className="mt-6 flex flex-col items-center gap-4 w-full">
           
           {isFailed ? (
-            <button
-              className="btn-green text-xl px-12 py-3 shadow-lg hover:scale-105 transition-transform animate-fade-in"
-              onClick={handleStartStreak}
-            >
+            <Button size="lg" className="px-12 animate-fade-in" onClick={handleStartStreak}>
               Start New Streak
-            </button>
+            </Button>
           ) : (
-            <button
-              className="btn-green w-full md:w-auto px-8 py-3"
+            <Button
+              size="lg"
+              className="w-full md:w-auto"
               onClick={() => setShowHint(!showHint)}
               disabled={!socket.connected}
             >
               {showHint ? "Hide Hint" : "Show Hint"}
-            </button>
+            </Button>
           )}
 
           {showHint && currentPuzzleRef.current && (
