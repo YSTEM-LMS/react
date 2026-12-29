@@ -14,6 +14,7 @@ import {
 } from './smoke.mjs';
 
 import { runVmDeployment } from './vm-runtime.mjs';
+import { reportVmFailure, vmFailure } from './vm-diagnostics.mjs';
 
 function validateProbe(probe, label) {
   if (!probe
@@ -44,12 +45,12 @@ export async function runVmRequest(
         request.environment
       )
       || request.environment !== config.environment) {
-    throw new Error('Deployment environment mismatch');
+    throw vmFailure('INVALID_REQUEST', 'Deployment environment mismatch');
   }
 
   if (config.enabled !== true
       || config.ownerConfirmed !== true) {
-    throw new Error('VM deployment is not authorized');
+    throw vmFailure('NOT_AUTHORIZED', 'VM deployment is not authorized');
   }
 
   validateManifest(request.manifest);
@@ -151,7 +152,7 @@ async function readRequest() {
   );
 }
 
-async function main() {
+async function readConfiguration() {
   const configPath = process.argv[2]
     ?? '/etc/ystem-deploy/config.json';
 
@@ -186,11 +187,29 @@ async function main() {
     await readFile(config.acceptanceTokenFile, 'utf8')
   ).trim();
 
-  const result = await runVmRequest(
-    await readRequest(),
-    config,
-    token
-  );
+  return { config, token };
+}
+
+async function main() {
+  let config;
+  let token;
+  let request;
+
+  try {
+    ({ config, token } = await readConfiguration());
+  } catch (error) {
+    throw vmFailure('INVALID_CONFIGURATION',
+      'VM configuration or acceptance token could not be loaded', error);
+  }
+
+  try {
+    request = await readRequest();
+    validateManifest(request?.manifest);
+  } catch (error) {
+    throw vmFailure('INVALID_REQUEST', 'Deployment request is invalid', error);
+  }
+
+  const result = await runVmRequest(request, config, token);
 
   console.log(
     `Verified ${result.environment} release ${result.releaseId}`
@@ -199,11 +218,12 @@ async function main() {
 
 if (process.argv[1]
     && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch(() => {
-    console.error(
-      'VM deployment failed. Inspect protected deployment state.'
-    );
-
+  main().catch(async error => {
     process.exitCode = 1;
+    // Independent of the configuration file, so early configuration
+    // failures also have a diagnostics destination.
+    await reportVmFailure(error, {
+      logDir: process.argv[3] ?? '/var/lib/ystem-deploy/diagnostics'
+    });
   });
 }

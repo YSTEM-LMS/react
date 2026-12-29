@@ -1,4 +1,5 @@
 import { validateManifest } from './release.mjs';
+import { vmFailure } from './vm-diagnostics.mjs';
 
 export function createComposeOverride(
   manifest,
@@ -102,6 +103,7 @@ export async function deployVmRelease({
     'captureBaseline',
     'persistSnapshot',
     'pullImages',
+    'prepareReplacement',
     'applyRelease',
     'verifyRelease',
     'restoreBaseline',
@@ -125,6 +127,7 @@ export async function deployVmRelease({
   await operations.persistSnapshot(snapshot);
 
   await operations.pullImages(override);
+  await operations.prepareReplacement(override);
 
   try {
     await operations.applyRelease(override);
@@ -134,15 +137,18 @@ export async function deployVmRelease({
       await operations.restoreBaseline(snapshot);
       await operations.verifyBaseline(snapshot);
     } catch (rollbackError) {
-      throw new AggregateError(
+      const failure = new AggregateError(
         [deploymentError, rollbackError],
         'VM deployment and rollback failed'
       );
+      failure.category = 'ROLLBACK_FAILED';
+      throw failure;
     }
 
-    throw new Error(
+    throw vmFailure(
+      'ROLLED_BACK',
       'VM deployment failed; previous release restored',
-      { cause: deploymentError }
+      deploymentError
     );
   }
 

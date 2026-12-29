@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  mkdtemp, rm, readFile, access
+  mkdtemp, rm, readFile, access, writeFile, mkdir, readdir, stat
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -37,7 +37,10 @@ function images(digit) {
 
 async function setup(t, {
   failSmoke = false,
-  failRollback = false
+  failRollback = false,
+  failPullOnce = false,
+  failPrepareOnce = false,
+  timeoutReplacement = false
 } = {}) {
   const stateDir = await mkdtemp(
     join(tmpdir(), 'ystem-runtime-')
@@ -111,10 +114,17 @@ async function setup(t, {
       }
 
       if (args.includes('pull')) {
+        if (failPullOnce) {
+          failPullOnce = false;
+          throw new Error('Registry temporarily unavailable');
+        }
         return { stdout: '' };
       }
 
       if (args.includes('up')) {
+        if (timeoutReplacement) {
+          throw Object.assign(new Error('Compose timeout'), { killed: true });
+        }
         const lastFile = args.lastIndexOf('-f');
 
         const override = JSON.parse(
@@ -157,6 +167,10 @@ async function setup(t, {
     }
 
     if (args[0] === 'image' && args[1] === 'inspect') {
+      if (failPrepareOnce && tags.has(args.at(-1))) {
+        failPrepareOnce = false;
+        return { stdout: newImage };
+      }
       return {
         stdout: tags.get(args.at(-1)) ?? newImage
       };
@@ -267,4 +281,122 @@ test('verified deployment clears pending release state', async t => {
     )),
     { code: 'ENOENT' }
   );
+});
+
+test('failed pull can be retried using the identical release ID', async t => {
+  const f = await setup(t, { failPullOnce: true });
+  const releaseId = f.config.manifest.releaseId;
+
+  await assert.rejects(
+    runVmDeployment(f.config, f.dependencies),
+    { category: 'IMAGE_PULL_FAILED' }
+  );
+
+  assert.equal(f.calls.some(args => args.includes('up')), false);
+  assert.deepEqual(await readdir(f.stateDir), []);
+
+  const result = await runVmDeployment(f.config, f.dependencies);
+  assert.equal(result.releaseId, releaseId);
+  assert.equal(result.status, 'deployed');
+});
+
+test('pre-replacement verification failure cleans only its new files', async t => {
+  const f = await setup(t, { failPrepareOnce: true });
+  const currentPath = join(f.stateDir, 'current-release.json');
+  const oldOverride = { services: { frontend: { image: 'old-image' } } };
+  await writeFile(currentPath, JSON.stringify(oldOverride), { mode: 0o600 });
+
+  await assert.rejects(
+    runVmDeployment(f.config, f.dependencies),
+    { category: 'PRE_REPLACEMENT_FAILED' }
+  );
+
+  assert.deepEqual(await readdir(f.stateDir), ['current-release.json']);
+  assert.deepEqual(JSON.parse(await readFile(currentPath, 'utf8')), oldOverride);
+  assert.equal(f.calls.some(args => args.includes('up')), false);
+
+  assert.equal((await runVmDeployment(f.config, f.dependencies)).status, 'deployed');
+});
+
+test('pre-existing snapshot is retained and blocks reuse', async t => {
+  const f = await setup(t);
+  const path = join(f.stateDir,
+    `${f.config.environment}-${f.config.manifest.releaseId}.json`);
+  await writeFile(path, 'historical snapshot');
+
+  await assert.rejects(
+    runVmDeployment(f.config, f.dependencies),
+    { category: 'EXISTING_RELEASE_STATE' }
+  );
+  assert.equal(await readFile(path, 'utf8'), 'historical snapshot');
+  assert.equal(f.calls.length, 0);
+});
+
+test('uncertain replacement keeps pending state and rejects retry', async t => {
+  const f = await setup(t, { timeoutReplacement: true });
+  await assert.rejects(
+    runVmDeployment(f.config, f.dependencies),
+    { category: 'ROLLBACK_FAILED' }
+  );
+  await access(join(f.stateDir, 'pending-release.json'));
+  await access(join(f.stateDir, `${f.config.manifest.releaseId}-candidate.json`));
+  const calls = f.calls.length;
+  await assert.rejects(
+    runVmDeployment(f.config, f.dependencies),
+    { category: 'RECOVERY_REQUIRED' }
+  );
+  assert.equal(f.calls.length, calls);
+});
+
+test('success publishes a private, stable current Compose override', async t => {
+  const f = await setup(t);
+  const path = join(f.stateDir, 'current-release.json');
+  await runVmDeployment(f.config, f.dependencies);
+
+  const override = JSON.parse(await readFile(path, 'utf8'));
+  for (const [service, source] of Object.entries(serviceMap)) {
+    assert.equal(override.services[service].image,
+      f.config.manifest.images.staging[source]);
+  }
+  assert.equal((await stat(path)).mode & 0o777, 0o600);
+  assert.equal((await readdir(f.stateDir)).some(s => s.startsWith('.current-')), false);
+});
+
+test('verified rollback publishes restored image references for operators', async t => {
+  const f = await setup(t, { failSmoke: true });
+  const path = join(f.stateDir, 'current-release.json');
+  await assert.rejects(
+    runVmDeployment(f.config, f.dependencies),
+    { category: 'ROLLED_BACK' }
+  );
+
+  const active = JSON.parse(await readFile(path, 'utf8'));
+  const rollback = JSON.parse(await readFile(join(f.stateDir,
+    `${f.config.manifest.releaseId}-rollback.json`), 'utf8'));
+  assert.deepEqual(active, rollback);
+  assert.ok(Object.values(f.running).every(id => id === oldImage));
+  await assert.rejects(access(join(f.stateDir, 'pending-release.json')), { code: 'ENOENT' });
+});
+
+test('failed rollback does not publish an unverified active release', async t => {
+  const f = await setup(t, { failSmoke: true, failRollback: true });
+  const path = join(f.stateDir, 'current-release.json');
+  const previous = { services: { frontend: { image: 'previous-image' } } };
+  await writeFile(path, JSON.stringify(previous), { mode: 0o600 });
+  await assert.rejects(runVmDeployment(f.config, f.dependencies), {
+    category: 'ROLLBACK_FAILED'
+  });
+  assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), previous);
+  await access(join(f.stateDir, 'pending-release.json'));
+});
+
+test('existing lock is preserved and reported without Docker operations', async t => {
+  const f = await setup(t);
+  const path = join(f.stateDir, '.deployment-lock');
+  await mkdir(path);
+  await assert.rejects(runVmDeployment(f.config, f.dependencies), {
+    category: 'LOCK_HELD'
+  });
+  await access(path);
+  assert.equal(f.calls.length, 0);
 });

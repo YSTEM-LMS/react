@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { hostname } from 'node:os';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
-  access, lstat, open, unlink
+  lstat, open, unlink, rename
 } from 'node:fs/promises';
 import { join, isAbsolute } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -15,26 +15,28 @@ import {
 
 import { createComposeRunner } from './vm-compose.mjs';
 import { createVmState } from './vm-state.mjs';
+import { failureCategory, vmFailure } from './vm-diagnostics.mjs';
 
 const execute = promisify(execFile);
 const IMAGE_ID = /^sha256:[a-f0-9]{64}$/;
 const CONTAINER_ID = /^[a-f0-9]{12,64}$/;
 
-async function requireAbsent(path) {
+async function requireAbsent(path, category = 'EXISTING_RELEASE_STATE') {
   try {
-    await access(path);
+    await lstat(path);
   } catch (error) {
     if (error.code === 'ENOENT') return;
     throw error;
   }
 
-  throw new Error(`Existing release state: ${path}`);
+  throw vmFailure(category, `Existing release state: ${path}`);
 }
 
-async function writeNew(path, value) {
+async function writeNew(path, value, onCreated = () => {}) {
   const file = await open(path, 'wx', 0o600);
 
   try {
+    onCreated(path);
     await file.writeFile(JSON.stringify(value, null, 2));
     await file.sync();
   } finally {
@@ -49,12 +51,12 @@ export async function runVmDeployment(config, {
 } = {}) {
   if (config.enabled !== true
       || config.ownerConfirmed !== true) {
-    throw new Error('VM deployment is not authorized');
+    throw vmFailure('NOT_AUTHORIZED', 'VM deployment is not authorized');
   }
 
   if (!config.expectedHostname
       || getHostname() !== config.expectedHostname) {
-    throw new Error('VM hostname mismatch');
+    throw vmFailure('HOST_MISMATCH', 'VM hostname mismatch');
   }
 
   if (typeof config.smoke !== 'function') {
@@ -184,9 +186,39 @@ export async function runVmDeployment(config, {
   );
 
   const pendingPath = join(stateDir, 'pending-release.json');
+  const currentPath = join(stateDir, 'current-release.json');
+
+  // Only the owner-approved base Compose files belong here. The active
+  // release override is maintained by this transaction, not a base input.
+  if (composeFiles.includes(currentPath)) {
+    throw new Error('Current release override cannot be a base Compose file');
+  }
+
+  async function syncDirectory() {
+    const directory = await open(stateDir, 'r');
+    try {
+      await directory.sync();
+    } finally {
+      await directory.close();
+    }
+  }
+
+  async function publishCurrent(override) {
+    const temporary = join(stateDir, `.current-${randomUUID()}.json`);
+    let created = false;
+
+    try {
+      await writeNew(temporary, override, () => { created = true; });
+      await rename(temporary, currentPath);
+      created = false;
+      await syncDirectory();
+    } finally {
+      if (created) await unlink(temporary);
+    }
+  }
 
   return state.withLock(async () => {
-    await requireAbsent(pendingPath);
+    await requireAbsent(pendingPath, 'RECOVERY_REQUIRED');
     await requireAbsent(candidatePath);
     await requireAbsent(rollbackPath);
     await requireAbsent(snapshotPath);
@@ -198,6 +230,9 @@ export async function runVmDeployment(config, {
     let candidate;
     let started = false;
     let uncertain = false;
+    let rollbackOverride;
+    const created = [];
+    const trackCreated = path => created.push(path);
 
     const candidateIds = Object.create(null);
 
@@ -298,18 +333,22 @@ export async function runVmDeployment(config, {
       },
 
       async persistSnapshot(snapshot) {
-        await state.persistSnapshot(snapshot);
+        await state.persistSnapshot(snapshot, trackCreated);
       },
 
       async pullImages(override) {
-        await writeNew(candidatePath, override);
+        await writeNew(candidatePath, override, trackCreated);
 
         candidate = createComposeRunner({
           ...composeConfig,
           composeFiles: [...composeFiles, candidatePath]
         });
 
-        await candidate.pullImages(services);
+        try {
+          await candidate.pullImages(services);
+        } catch (error) {
+          throw vmFailure('IMAGE_PULL_FAILED', 'Compose image pull failed', error);
+        }
 
         for (const service of services) {
           const id = await docker([
@@ -326,7 +365,7 @@ export async function runVmDeployment(config, {
         }
       },
 
-      async applyRelease() {
+      async prepareReplacement() {
         await assertConfigUnchanged();
         await verifyImages(baselineIds());
         await state.createRollbackOverride(baseline);
@@ -336,8 +375,12 @@ export async function runVmDeployment(config, {
           projectName,
           releaseId: manifest.releaseId,
           configHash: originalConfigHash
-        });
+        }, trackCreated);
+        // The pending marker and snapshot must be durable before replacement.
+        await syncDirectory();
+      },
 
+      async applyRelease() {
         started = true;
 
         try {
@@ -349,12 +392,13 @@ export async function runVmDeployment(config, {
             || error.code === 'ETIMEDOUT'
           );
 
-          throw new Error('Compose replacement failed');
+          throw new Error('Compose replacement failed', { cause: error });
         }
       },
 
-      async verifyRelease() {
+      async verifyRelease(override) {
         await verifyWithRetry(candidateIds, 'observation');
+        await publishCurrent(override);
         await unlink(pendingPath);
       },
 
@@ -380,10 +424,10 @@ export async function runVmDeployment(config, {
           }
         }
 
-        const override =
+        rollbackOverride =
           await state.createRollbackOverride(snapshot);
 
-        await writeNew(rollbackPath, override);
+        await writeNew(rollbackPath, rollbackOverride);
 
         const rollback = createComposeRunner({
           ...composeConfig,
@@ -396,16 +440,38 @@ export async function runVmDeployment(config, {
       async verifyBaseline(snapshot) {
         await state.verifyBaseline(snapshot);
         await verifyWithRetry(baselineIds(), 'recovery');
+        await publishCurrent(rollbackOverride);
         await unlink(pendingPath);
       }
     };
 
-    return deployVmRelease({
-      manifest,
-      environment,
-      serviceMap,
-      availableServices,
-      enabled: true
-    }, operations);
+    try {
+      return await deployVmRelease({
+        manifest,
+        environment,
+        serviceMap,
+        availableServices,
+        enabled: true
+      }, operations);
+    } catch (error) {
+      if (started) throw error;
+
+      // Nothing was replaced. Remove only files exclusively created by
+      // this attempt, while still holding the deployment lock. Existing
+      // snapshots/pending state and any post-replacement state are retained.
+      try {
+        for (const path of created.reverse()) await unlink(path);
+        if (created.length) await syncDirectory();
+      } catch (cleanupError) {
+        const failure = new AggregateError([error, cleanupError],
+          'Pre-replacement cleanup failed; owner inspection required');
+        failure.category = 'PRE_REPLACEMENT_CLEANUP_FAILED';
+        throw failure;
+      }
+
+      if (failureCategory(error) !== 'UNCLASSIFIED_FAILURE') throw error;
+      throw vmFailure('PRE_REPLACEMENT_FAILED',
+        'VM deployment failed before container replacement', error);
+    }
   });
 }

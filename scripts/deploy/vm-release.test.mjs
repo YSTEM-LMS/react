@@ -177,6 +177,7 @@ function mockDeployment(failures = []) {
     'captureBaseline',
     'persistSnapshot',
     'pullImages',
+    'prepareReplacement',
     'applyRelease',
     'verifyRelease',
     'restoreBaseline',
@@ -226,6 +227,7 @@ test('successful VM deployment follows the correct order', async () => {
     'captureBaseline',
     'persistSnapshot',
     'pullImages',
+    'prepareReplacement',
     'applyRelease',
     'verifyRelease'
   ]);
@@ -351,4 +353,18 @@ test('missing deployment operations prevent execution', async () => {
   );
 
   assert.deepEqual(calls, []);
+});
+
+test('pre-replacement validation failure does not attempt rollback', async () => {
+  const { calls, operations } =
+    mockDeployment(['prepareReplacement']);
+
+  await assert.rejects(
+    deployVmRelease(deploymentConfig(), operations),
+    /prepareReplacement failed/
+  );
+
+  assert.equal(calls.at(-1), 'prepareReplacement');
+  assert.equal(calls.includes('applyRelease'), false);
+  assert.equal(calls.includes('restoreBaseline'), false);
 });

@@ -5,6 +5,7 @@ import {
   mkdir, rmdir, open, readFile
 } from 'node:fs/promises';
 import { join, isAbsolute } from 'node:path';
+import { vmFailure } from './vm-diagnostics.mjs';
 
 const execute = promisify(execFile);
 
@@ -133,7 +134,7 @@ export function createVmState({
         await mkdir(lockPath, { mode: 0o700 });
       } catch (error) {
         if (error.code === 'EEXIST') {
-          throw new Error('Deployment lock already held');
+          throw vmFailure('LOCK_HELD', 'Deployment lock already held');
         }
         throw error;
       }
@@ -172,7 +173,7 @@ export function createVmState({
       });
     },
 
-    async persistSnapshot(snapshot) {
+    async persistSnapshot(snapshot, onCreated = () => {}) {
       validateSnapshot(snapshot);
 
       const content = JSON.stringify(snapshot, null, 2);
@@ -181,6 +182,7 @@ export function createVmState({
       );
 
       try {
+        onCreated(snapshotPath);
         await file.writeFile(content);
         await file.sync();
       } finally {

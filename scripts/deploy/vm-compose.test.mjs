@@ -114,3 +114,11 @@ test('rejects invalid project configuration', () => {
     cwd: '/tmp'
   }), /Invalid Compose project name/);
 });
+
+test('allows longer pulls while preserving the replacement timeout', async () => {
+  const { compose, calls } = setup();
+  await compose.pullImages(['frontend']);
+  await compose.applyRelease(['frontend']);
+  assert.equal(calls[0].options.timeout, 600000);
+  assert.equal(calls[1].options.timeout, 120000);
+});

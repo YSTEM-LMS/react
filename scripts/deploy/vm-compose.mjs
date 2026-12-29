@@ -9,6 +9,7 @@ export function createComposeRunner({
   composeFiles,
   cwd,
   timeout = 120000,
+  pullTimeout = 600000,
   runner = execute
 }) {
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(projectName ?? '')) {
@@ -27,7 +28,8 @@ export function createComposeRunner({
     throw new Error('Absolute working directory required');
   }
 
-  if (!Number.isSafeInteger(timeout) || timeout <= 0) {
+  if (!Number.isSafeInteger(timeout) || timeout <= 0
+      || !Number.isSafeInteger(pullTimeout) || pullTimeout <= 0) {
     throw new Error('Invalid command timeout');
   }
 
@@ -38,13 +40,13 @@ export function createComposeRunner({
     ...composeFiles.flatMap(file => ['-f', file])
   ];
 
-  async function run(args) {
+  async function run(args, commandTimeout = timeout) {
     const result = await runner(
       'docker',
       [...baseArgs, ...args],
       {
         cwd,
-        timeout,
+        timeout: commandTimeout,
         maxBuffer: 4 * 1024 * 1024
       }
     );
@@ -72,7 +74,7 @@ export function createComposeRunner({
 
     async pullImages(services) {
       validateServices(services);
-      return run(['pull', ...services]);
+      return run(['pull', ...services], pullTimeout);
     },
 
     async applyRelease(services) {
