@@ -288,3 +288,7 @@ and recovery; changing enable variables does not interrupt a running script.
 
 Until sign-off, this is a code implementation, not a verified operational
 production deployment system. No workflow can guarantee zero failures.
+
+## Deployment target
+
+Set `DEPLOY_TARGET=container-apps` for Container Apps. For existing Azure VMs, see [VM deployment](vm-deployment.md).
