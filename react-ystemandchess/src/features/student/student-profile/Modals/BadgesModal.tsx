@@ -18,6 +18,8 @@ import { useCookies } from "react-cookie";
 import "./BadgesModal.scss";
 import { getBadgeCatalog, getUserBadges } from "../../../../core/services/badgesApi";
 import { BadgeCard } from "../../../../components/BadgeCard";
+import { BottomSheet, MODAL_DESKTOP_POSITION } from "../../../../components/BottomSheet";
+import { cn } from "../../../../core/utils/cn";
 
 /**
  * BadgesModal component - displays user's badge achievements
@@ -29,12 +31,6 @@ const BadgesModal = ({ onClose, username }: { onClose: () => void; username: str
   const [catalog, setCatalog] = useState<any[]>([]);
   const [earnedIds, setEarnedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
-
-  const handleOverlayClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget) {
-      onClose();
-    }
-  };
 
   useEffect(() => {
     (async () => {
@@ -64,15 +60,11 @@ const BadgesModal = ({ onClose, username }: { onClose: () => void; username: str
   console.log(" badgeList:", badgeList);
 
   return (
-    // Same shell as LeaderboardModal: this popup used to get its look from
-    // LeaderboardModal.scss (deleted in #317), so it keeps that look with tokens.
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-dark/25 py-20"
-      onClick={handleOverlayClick}
-    >
+    <BottomSheet onClose={onClose}>
+      {/* Desktop/Mobile shared modal container */}
       <div
         data-testid="badges-modal"
-        className="relative max-h-full w-11/12 max-w-4xl animate-modal-in overflow-y-auto overflow-x-hidden rounded-2xl bg-soft bg-none px-3 pb-3 pt-5 shadow-2xl sm:px-4 sm:pt-6"
+        className={cn("relative max-h-full w-11/12 max-w-4xl animate-modal-in overflow-y-auto overflow-x-hidden rounded-2xl bg-soft bg-none px-3 pb-3 pt-5 shadow-2xl sm:px-4 sm:pt-6", MODAL_DESKTOP_POSITION)}
       >
         <button
           className="absolute right-2 top-2 z-10 inline-flex h-10 w-10 items-center justify-center text-3xl font-extrabold leading-none text-red hover:opacity-75"
@@ -98,7 +90,7 @@ const BadgesModal = ({ onClose, username }: { onClose: () => void; username: str
           </div>
         )}
       </div>
-    </div>
+    </BottomSheet>
   );
 };
 
