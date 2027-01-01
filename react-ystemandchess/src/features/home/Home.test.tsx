@@ -60,3 +60,23 @@ it("renders both book titles", () => {
   ).toBeInTheDocument();
   expect(screen.getByText(/The Zero Dollar Workforce/i)).toBeInTheDocument();
 });
+// the call-to-action buttons use the shared Button component, so they keep a
+// visible focus ring and never rely on the old .btn-primary class
+it("renders call-to-action buttons with the shared Button styles", () => {
+  render(
+    <MemoryRouter>
+      <Home />
+    </MemoryRouter>
+  );
+  const ctas = [
+    screen.getByRole("button", { name: /donate to y stem and chess/i }),
+    screen.getByRole("button", { name: /join now for free/i }),
+    screen.getByRole("button", { name: /join now premium/i }),
+    screen.getByRole("button", { name: /get started/i }),
+  ];
+  ctas.forEach((button) => {
+    expect(button).toHaveClass("bg-dark", "focus-visible:ring-2");
+    expect(button).not.toHaveClass("btn-primary");
+    expect(button).toHaveAttribute("type", "button");
+  });
+});

@@ -8,6 +8,7 @@ import { environment } from "../../environments";
 import { v4 as uuidv4 } from "uuid";
 import { SetPermissionLevel } from "../../globals";
 import { useCookies } from "react-cookie";
+import { Button } from "../../components/Button/Button";
 import ChessBoard, {
   ChessBoardRef,
 } from "../../components/ChessBoard/ChessBoard";
@@ -852,7 +853,7 @@ const Puzzles: React.FC<PuzzlesProps> = ({
   // RENDER
   // ============================================================================
 
-  const puzzleButtonClass = "btn-green w-full md:w-auto";
+  const puzzleButtonClass = "w-full md:w-auto";
   const selectedThemeName = selectedTheme ? getThemeName(selectedTheme) : "";
 
   if (!selectedTheme) {
@@ -966,7 +967,7 @@ const Puzzles: React.FC<PuzzlesProps> = ({
         {/* Solving controls belong to the student; the mentor only watches. */}
         {!isMentor && (
           <div className="flex flex-col gap-4 w-full md:flex-row md:justify-center">
-            <button
+            <Button size="lg"
               className={puzzleButtonClass}
               data-testid="next-puzzle-button"
               onClick={() => {
@@ -976,9 +977,9 @@ const Puzzles: React.FC<PuzzlesProps> = ({
               disabled={!socket.connected}
             >
               Get New Puzzle
-            </button>
+            </Button>
 
-            <button
+            <Button size="lg"
               className={puzzleButtonClass}
               data-testid="hint-button"
               onClick={showSolutionHint}
@@ -992,7 +993,7 @@ const Puzzles: React.FC<PuzzlesProps> = ({
               }
             >
               Show Hint
-            </button>
+            </Button>
           </div>
         )}
 
@@ -1009,7 +1010,7 @@ const Puzzles: React.FC<PuzzlesProps> = ({
             data-testid="mentor-feedback"
           >
             {!showFeedbackInput ? (
-              <button
+              <Button size="lg"
                 className={puzzleButtonClass}
                 data-testid="give-feedback-button"
                 onClick={() => {
@@ -1019,7 +1020,7 @@ const Puzzles: React.FC<PuzzlesProps> = ({
                 disabled={!socket.connected}
               >
                 Give Feedback
-              </button>
+              </Button>
             ) : (
               <div className="w-full rounded-lg border-2 border-primary bg-light p-4 flex flex-col gap-3">
                 <label
@@ -1038,23 +1039,24 @@ const Puzzles: React.FC<PuzzlesProps> = ({
                   autoFocus
                 />
                 <div className="flex gap-3 justify-end">
-                  <button
-                    className="text-sm font-bold text-gray hover:text-dark px-4 py-2"
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => {
                       setShowFeedbackInput(false);
                       setFeedbackDraft("");
                     }}
                   >
                     Cancel
-                  </button>
-                  <button
+                  </Button>
+                  <Button size="lg"
                     className={puzzleButtonClass}
                     data-testid="send-feedback-button"
                     onClick={sendFeedback}
                     disabled={!socket.connected || feedbackDraft.trim() === ""}
                   >
                     Send Feedback
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
